@@ -1,19 +1,22 @@
 # AteXGrab — Universal Video & Audio Link Downloader
 
-**Created by [Vaibhav Pareek](https://github.com/vaibhav1xx)** • **MIT License**
+**Created by Vaibhav Pareek** • **MIT License**
 
-AteXGrab is a sleek, ad-free, local-first video and audio downloader powered by **FastAPI**, **yt-dlp**, and **FFmpeg**, paired with a modern SnapYT-inspired multi-theme interface (**Apple Obsidian**, **GitHub Midnight**, **Messenger Aurora**, and **Antigravity Frost**).
+AteXGrab is a clean, ad-free video and audio downloader built with **FastAPI**, **yt-dlp**, and **FFmpeg**, styled in **Antigravity Frost** with automatic system/browser dark mode (`prefers-color-scheme`).
+
+- **Live Web App (Netlify):** https://atexgrab.netlify.app
+- **GitHub Repository:** For users who want to run the complete `yt-dlp` + `FFmpeg` engine locally on their own machine (or deploy the backend container with `Dockerfile`).
 
 ---
 
-## Highlights
+## Features
 
-- **Universal Link & Search Input:** Paste any link from **YouTube, Instagram, TikTok, X (Twitter), Facebook, Reddit, Vimeo, SoundCloud**, or **1,000+ `yt-dlp`-supported sites** — or type keywords directly to search YouTube.
-- **High-Definition Video & Studio Audio:** Download up to 4K/60fps (`MP4`, `MKV`, `WEBM`) or extract audio (`MP3` 320/192 kbps, `M4A`, `WAV`, or original stream).
-- **Live Telemetry & Auto-Save:** Real-time progress bar, transfer size, speed, ETA, FFmpeg merge status, and automatic browser download trigger.
-- **4 Curated Color Themes:** Instant switcher for *Apple Obsidian*, *GitHub Midnight*, *Messenger Aurora*, and *Antigravity Frost*.
-- **Built-in Pages:** Includes dedicated **Guide** (`/guide.html`) and **License** (`/license.html`) pages right inside the site.
-- **Netlify & GitHub Pages Compatible:** The static `frontend/` deploys cleanly to Netlify and GitHub Pages and connects to your local `127.0.0.1:8000` FastAPI engine via CORS + Private Network Access headers.
+- **Universal Link Support:** Supports **YouTube, Instagram, TikTok, X (Twitter), Facebook, Reddit, Vimeo, SoundCloud**, direct MP4/MP3 URLs, and **1,000+ `yt-dlp` sites**.
+- **Video + Audio & Audio-Only Modes:** Download up to 4K/60fps (`MP4`, `MKV`, `WEBM`) or extract audio (`MP3` 320/192 kbps, `M4A`, `WAV`, or original stream) when running with the engine.
+- **Browser Mode (Netlify Serverless):** Includes `netlify/functions/inspect.mjs` for instant browser-side link inspection, direct media downloads, and HD thumbnail downloads without requiring local setup.
+- **YouTube Keyword Search:** Search YouTube directly from the input bar when connected to the local/cloud FastAPI engine.
+- **Antigravity Frost + Auto Dark Mode:** Clean frosted light UI that switches automatically to dark mode when your PC or browser has dark mode enabled.
+- **2-Part Interactive Guide:** Built-in `/guide.html` covering both **Browser Mode** and **Local Setup**.
 
 ---
 
@@ -21,33 +24,32 @@ AteXGrab is a sleek, ad-free, local-first video and audio downloader powered by 
 
 ```text
 AteX_Grab_v0.0.1/
-├── .github/workflows/
-│   └── deploy-pages.yml     # Free GitHub Pages CI deployment for frontend/
 ├── backend/
 │   ├── main.py              # FastAPI server, CORS/PNA middleware, API & static serving
 │   ├── downloader.py        # Modular yt-dlp, ytsearch & FFmpeg wrapper
 │   └── requirements.txt     # fastapi, uvicorn[standard], yt-dlp
 ├── frontend/
-│   ├── index.html           # SnapYT-inspired Downloader UI
-│   ├── guide.html           # Interactive Guide & Chrome Extension Roadmap page
-│   ├── license.html         # MIT License & Open-Source Attribution page
-│   ├── style.css            # 4-theme glassmorphism design system
-│   ├── app.js               # URL/search handler, theme switcher, polling, download trigger
+│   ├── index.html           # Downloader UI
+│   ├── guide.html           # 2-part Guide (Browser Guide & Local Setup Guide)
+│   ├── style.css            # Antigravity Frost + @media (prefers-color-scheme: dark)
+│   ├── app.js               # Browser Mode + Engine Mode auto-detection & polling
 │   ├── favicon.svg          # Vector favicon
 │   └── favicon.ico          # Multi-browser ICO favicon
+├── netlify/functions/
+│   └── inspect.mjs          # Serverless oEmbed/OpenGraph/direct-media inspector
 ├── downloads/               # Temporary/output folder (gitignored)
-├── CHROME_EXTENSION_PLAN.md # Manifest V3 Chrome Web Store extension blueprint
-├── GUIDE.md                 # Markdown user & developer guide
-├── LICENSE                  # MIT License (Vaibhav Pareek)
-├── netlify.toml             # Netlify publish config (publish = "frontend")
+├── Dockerfile               # Optional container image for free cloud backend hosting
+├── GUIDE.md                 # Markdown 2-part guide
+├── LICENSE                  # MIT License (repo only)
+├── netlify.toml             # Netlify publish & functions configuration
 └── README.md
 ```
 
 ---
 
-## Quick Start (Local Full-Stack)
+## Run Locally (Full `yt-dlp` + `FFmpeg` Engine)
 
-### 1. Create a Virtual Environment & Install Dependencies
+### 1. Setup Virtual Environment & Dependencies
 Requires **Python 3.10+**.
 
 ```powershell
@@ -56,8 +58,10 @@ python -m venv .venv
 pip install -r backend\requirements.txt
 ```
 
+*(macOS/Linux: `source .venv/bin/activate`)*
+
 ### 2. Install FFmpeg
-`FFmpeg` is required for merging separate 1080p/4K video + audio streams and converting audio to MP3/M4A/WAV.
+`FFmpeg` is required for merging separate 1080p/4K video + audio streams and converting audio to MP3, M4A, or WAV.
 
 ```powershell
 # Windows
@@ -70,9 +74,7 @@ brew install ffmpeg
 sudo apt update && sudo apt install -y ffmpeg
 ```
 
-*(Note: AteXGrab automatically detects WinGet FFmpeg installs even before a full shell restart — just restart the AteXGrab server if you installed FFmpeg while the server was already running.)*
-
-### 3. Start the Server
+### 3. Start the Local Server
 ```powershell
 uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
@@ -80,20 +82,6 @@ Open **`http://127.0.0.1:8000`** in your browser.
 
 ---
 
-## Deploying to Netlify & GitHub Pages
-
-1. **Netlify:** Point Netlify's publish directory to `frontend` (already configured in [netlify.toml](netlify.toml)).
-2. **GitHub Pages:** Push to `main` and enable **Pages → GitHub Actions** in repository settings; [.github/workflows/deploy-pages.yml](.github/workflows/deploy-pages.yml) deploys `frontend/` automatically.
-3. **Connecting Hosted UI to Local Engine:** Keep your local FastAPI server running on `127.0.0.1:8000` when using the hosted Netlify/GitHub Pages site, or click the **Engine** status pill in the navbar to point to any custom backend URL.
-
----
-
-## Chrome Extension Roadmap
-
-See [CHROME_EXTENSION_PLAN.md](CHROME_EXTENSION_PLAN.md) for the complete Manifest V3 architecture, Chrome Web Store policy compliance notes, and publishing checklist.
-
----
-
 ## License
 
-Released under the **MIT License** — Copyright © 2026 **Vaibhav Pareek**. See [LICENSE](LICENSE).
+MIT License — © 2026 **Vaibhav Pareek**. See [LICENSE](LICENSE).

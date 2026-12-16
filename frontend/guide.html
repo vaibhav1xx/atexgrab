@@ -1,10 +1,11 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="apple-obsidian">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Guide &amp; Chrome Extension Plan — AteXGrab</title>
-  <meta name="description" content="Complete user guide, local engine setup, Netlify integration, and Chrome Web Store extension plan for AteXGrab by Vaibhav Pareek." />
+  <meta name="color-scheme" content="light dark" />
+  <title>Guide — AteXGrab</title>
+  <meta name="description" content="Two-part guide for AteXGrab by Vaibhav Pareek: Browser Guide and Local Setup Guide." />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="stylesheet" href="/style.css" />
@@ -34,112 +35,130 @@
       <nav class="nav-links" aria-label="Primary navigation">
         <a href="/index.html" class="nav-link">Downloader</a>
         <a href="/guide.html" class="nav-link active">Guide</a>
-        <a href="/license.html" class="nav-link">License</a>
       </nav>
 
       <div class="nav-right">
-        <label for="themeSelect" class="sr-only">Color theme</label>
-        <select id="themeSelect" class="theme-select" title="Switch color palette">
-          <option value="apple-obsidian">Apple Obsidian</option>
-          <option value="github-midnight">GitHub Midnight</option>
-          <option value="messenger-aurora">Messenger Aurora</option>
-          <option value="antigravity-frost">Antigravity Frost</option>
-        </select>
-
-        <button type="button" id="engineStatusBtn" class="status-pill status-neutral">Checking engine...</button>
-        <span id="ffmpegStatusPill" class="status-pill status-neutral">FFmpeg...</span>
+        <button type="button" id="engineStatusBtn" class="status-pill status-info">Checking mode...</button>
+        <span id="ffmpegStatusPill" class="status-pill hidden">FFmpeg</span>
       </div>
     </header>
   </div>
 
   <main class="app-shell">
     <section class="doc-hero glass-panel">
-      <div class="hero-badge">Documentation • Created by Vaibhav Pareek</div>
-      <h1>AteXGrab <span class="gradient-text">Setup &amp; Usage Guide</span></h1>
+      <div class="hero-badge">Documentation • Vaibhav Pareek</div>
+      <h1>AteXGrab <span class="gradient-text">User &amp; Setup Guide</span></h1>
       <p>
-        Everything you need to run AteXGrab locally, connect the hosted Netlify/GitHub web app to your local engine, install FFmpeg, and build the Chrome Web Store companion extension.
+        Choose the guide that matches how you want to use AteXGrab: directly inside your web browser or locally on your computer for full 4K &amp; MP3 support.
       </p>
+
+      <div class="guide-tabs" role="tablist" aria-label="Guide mode selector">
+        <button type="button" class="guide-tab-btn active" data-guide-tab="browser" role="tab" aria-selected="true">
+          Part 1: Browser Guide
+        </button>
+        <button type="button" class="guide-tab-btn" data-guide-tab="local" role="tab" aria-selected="false">
+          Part 2: Local Setup Guide
+        </button>
+      </div>
     </section>
 
-    <section class="doc-grid">
-      <article class="doc-card glass-panel">
-        <h2>1. Quick Start (Local Full-Stack)</h2>
-        <p>Clone the repository, install Python dependencies, and launch the single-command FastAPI server:</p>
-        <div class="code-block">python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r backend\requirements.txt
-uvicorn backend.main:app --host 127.0.0.1 --port 8000</div>
-        <p>Open <strong>http://127.0.0.1:8000</strong> in your browser. Static frontend files and API routes run together from one port.</p>
-      </article>
+    <!-- Part 1: Browser Guide -->
+    <section id="guidePanelBrowser" class="section-block" aria-label="Browser usage guide">
+      <div class="doc-grid">
+        <article class="doc-card glass-panel">
+          <h2>1. Using AteXGrab in Your Browser</h2>
+          <p>When visiting AteXGrab online, no installation or account is needed:</p>
+          <ol>
+            <li>Copy a video, audio, or direct media URL (<code>.mp4</code>, <code>.webm</code>, <code>.mp3</code>, <code>.wav</code>, or a link from YouTube, Vimeo, TikTok, or SoundCloud).</li>
+            <li>Paste the link into the input bar on the <a href="/index.html" style="color: var(--accent-1); font-weight: 600;">Downloader</a> page and click <strong>Fetch Media</strong>.</li>
+            <li>Review the fetched title, creator, and preview image.</li>
+          </ol>
+        </article>
 
-      <article class="doc-card glass-panel">
-        <h2>2. FFmpeg Setup (HD &amp; Audio)</h2>
-        <p>FFmpeg is required for merging separate 1080p/4K video + audio streams and converting audio to MP3, M4A, or WAV:</p>
-        <div class="code-block"># Windows (WinGet)
+        <article class="doc-card glass-panel">
+          <h2>2. Direct Browser Downloads</h2>
+          <ul>
+            <li><strong>Direct Media URLs:</strong> Links ending in <code>.mp4</code>, <code>.webm</code>, <code>.mp3</code>, <code>.m4a</code>, or <code>.wav</code> (and pages exposing direct <code>og:video</code> streams) download directly via your browser.</li>
+            <li><strong>HD Thumbnails:</strong> For YouTube, Vimeo, TikTok, and social links, click <strong>Download HD Thumbnail</strong> to save the highest-resolution cover image directly.</li>
+            <li><strong>Auto Light &amp; Dark Theme:</strong> The interface follows your device or browser appearance settings automatically.</li>
+          </ul>
+        </article>
+
+        <article class="doc-card glass-panel">
+          <h2>3. When Do You Need Local or Cloud Engine?</h2>
+          <p>
+            Video platforms like YouTube and Instagram split 1080p/4K video and audio into adaptive streams that browsers cannot merge directly on static hosting.
+          </p>
+          <p>
+            For full 4K MP4 merging and MP3/WAV audio conversion, switch to <strong>Part 2: Local Setup Guide</strong> or deploy the included <code>Dockerfile</code> to a free Python host and paste its URL into the navbar <strong>Engine</strong> settings.
+          </p>
+        </article>
+
+        <article class="doc-card glass-panel">
+          <h2>4. Tips for Smooth Browser Use</h2>
+          <ul>
+            <li>Use the <strong>Paste</strong> button for one-tap clipboard entry (grant clipboard permission if prompted).</li>
+            <li>Click <strong>Open Original Link</strong> anytime to inspect the source post in a new tab.</li>
+            <li>Want full unrestricted downloads on your PC? Switch to the <strong>Local Setup Guide</strong> tab above.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- Part 2: Local Setup Guide -->
+    <section id="guidePanelLocal" class="section-block hidden" aria-label="Local setup guide">
+      <div class="doc-grid">
+        <article class="doc-card glass-panel">
+          <h2>1. Clone &amp; Install Python Dependencies</h2>
+          <p>Requires <strong>Python 3.10+</strong> and <strong>Git</strong>. Clone the repository from GitHub and create a virtual environment:</p>
+          <div class="code-block">git clone https://github.com/vaibhav1xx/atexgrab.git
+cd atexgrab
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r backend\requirements.txt</div>
+          <p>On macOS/Linux, activate with <code>source .venv/bin/activate</code>.</p>
+        </article>
+
+        <article class="doc-card glass-panel">
+          <h2>2. Install FFmpeg (for 4K &amp; MP3/WAV)</h2>
+          <p>FFmpeg merges high-definition video + audio streams and converts audio tracks:</p>
+          <div class="code-block"># Windows (WinGet)
 winget install Gyan.FFmpeg
 
 # macOS (Homebrew)
 brew install ffmpeg
 
 # Ubuntu / Debian
-sudo apt install -y ffmpeg</div>
-        <p>AteXGrab automatically checks both your system <code>PATH</code> and WinGet package directories. Restart the server after installing FFmpeg.</p>
-      </article>
+sudo apt update && sudo apt install -y ffmpeg</div>
+          <p>AteXGrab automatically detects WinGet FFmpeg installs on Windows.</p>
+        </article>
 
-      <article class="doc-card glass-panel">
-        <h2>3. Using the Hosted Netlify / GitHub Site</h2>
-        <p>Static hosts (Netlify &amp; GitHub Pages) serve the AteXGrab interface globally over HTTPS. To download media from the hosted page:</p>
-        <ol>
-          <li>Run the local AteXGrab backend on your machine (<code>127.0.0.1:8000</code>).</li>
-          <li>Visit the hosted Netlify or GitHub Pages site.</li>
-          <li>The backend includes CORS &amp; Private Network Access headers so the hosted UI talks directly to your local engine — or click the <strong>Engine</strong> pill in the navbar to point to a custom server URL.</li>
-        </ol>
-      </article>
+        <article class="doc-card glass-panel">
+          <h2>3. Start the Local Server</h2>
+          <p>Run the single-command FastAPI + Uvicorn server from the repo root:</p>
+          <div class="code-block">uvicorn backend.main:app --host 127.0.0.1 --port 8000</div>
+          <p>Then open <strong>http://127.0.0.1:8000</strong> in your browser. Everything runs locally on your machine with zero ads and zero external servers.</p>
+        </article>
 
-      <article class="doc-card glass-panel">
-        <h2>4. Supported Inputs &amp; Shortcuts</h2>
-        <ul>
-          <li><strong>Direct Links:</strong> YouTube, Instagram, TikTok, X (Twitter), Facebook, Reddit, Vimeo, Twitch, SoundCloud, and 1,000+ <code>yt-dlp</code> extractors.</li>
-          <li><strong>Keyword Search:</strong> Type any search query instead of a URL to browse top YouTube results directly inside AteXGrab.</li>
-          <li><strong>Themes:</strong> Switch seamlessly between <em>Apple Obsidian</em>, <em>GitHub Midnight</em>, <em>Messenger Aurora</em>, and <em>Antigravity Frost</em>.</li>
-        </ul>
-      </article>
-    </section>
-
-    <section class="doc-hero glass-panel" id="extension-roadmap">
-      <div class="hero-badge">Chrome Web Store Roadmap</div>
-      <h2>Chrome Extension Plan (Manifest V3)</h2>
-      <p>
-        A step-by-step architecture plan (documented in <code>CHROME_EXTENSION_PLAN.md</code>) for turning AteXGrab into a Chrome Web Store extension without violating Chrome Store policies:
-      </p>
-      <div class="doc-grid" style="margin-top: 12px;">
-        <div class="doc-card" style="background: var(--bg-surface); border: 1px solid var(--border-subtle);">
-          <h3>Phase 1 — Companion Popup + Local Engine</h3>
+        <article class="doc-card glass-panel">
+          <h2>4. Local-Only Superpowers</h2>
           <ul>
-            <li><strong>Manifest V3</strong> with <code>activeTab</code>, <code>contextMenus</code>, and <code>storage</code> permissions only.</li>
-            <li>Detects the current tab URL (YouTube, X, Instagram, Reddit, etc.) and shows quality/audio buttons inside a glassmorphic popup.</li>
-            <li>Sends jobs to the local AteXGrab FastAPI server (or Native Messaging Host) and tracks progress via Chrome notifications.</li>
+            <li><strong>1,000+ Sites:</strong> Full <code>yt-dlp</code> extractor support (YouTube, Instagram, TikTok, X, Facebook, Reddit, Vimeo, SoundCloud, etc.).</li>
+            <li><strong>YouTube Keyword Search:</strong> Type search terms instead of a link to browse and grab videos directly.</li>
+            <li><strong>Live Telemetry:</strong> Real-time percentage, speed, ETA, FFmpeg merge status, and task cancellation.</li>
           </ul>
-        </div>
-        <div class="doc-card" style="background: var(--bg-surface); border: 1px solid var(--border-subtle);">
-          <h3>Phase 2 — Native Messaging &amp; CWS Compliance</h3>
-          <ul>
-            <li>Important: Chrome Web Store policy prohibits extensions that directly download YouTube videos inside the store-hosted package.</li>
-            <li>Publish AteXGrab Companion as a universal <strong>link-inspector &amp; local-bridge utility</strong> (or distribute the full YouTube-enabled build via GitHub Releases / Developer Mode).</li>
-            <li>Includes automated icon sizes (16/32/48/128px), privacy policy page, and zero remote code execution.</li>
-          </ul>
-        </div>
+        </article>
       </div>
     </section>
 
     <footer class="site-footer">
       <div>
-        <strong>AteXGrab</strong> • Created &amp; maintained by <strong>Vaibhav Pareek</strong> • MIT Licensed
+        &copy; 2026 <strong>Vaibhav Pareek</strong> — AteXGrab. All rights reserved.
       </div>
       <div class="footer-links">
         <a href="/index.html">Downloader</a>
-        <a href="/guide.html">Guide</a>
-        <a href="/license.html">License</a>
+        <a href="/guide.html#browser">Browser Guide</a>
+        <a href="/guide.html#local">Local Guide</a>
       </div>
     </footer>
   </main>

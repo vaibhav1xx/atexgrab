@@ -5,47 +5,30 @@
     window.location.hostname === "127.0.0.1" ||
     window.location.hostname === "localhost";
 
-  const STORAGE_THEME_KEY = "atexgrab_theme";
   const STORAGE_ENGINE_KEY = "atexgrab_engine_url";
 
-  function resolveInitialApiBase() {
+  function resolveSavedEngine() {
     const saved = localStorage.getItem(STORAGE_ENGINE_KEY);
-    if (saved !== null) return saved.replace(/\/+$/, "");
+    if (saved) return saved.replace(/\/+$/, "");
     return isLocalServer ? "" : "http://127.0.0.1:8000";
   }
 
   const state = {
-    apiBase: resolveInitialApiBase(),
+    apiBase: resolveSavedEngine(),
+    engineOnline: false,
+    ffmpegAvailable: true,
     mediaInfo: null,
     mode: "video",
     selectedQuality: "best",
     tasks: new Map(),
     autoTriggeredFiles: new Set(),
     pollTimer: null,
-    ffmpegAvailable: true,
-    engineOnline: false,
   };
 
-  // Theme initialization (runs across all pages: index, guide, license)
-  const themeSelect = document.getElementById("themeSelect");
-  const savedTheme = localStorage.getItem(STORAGE_THEME_KEY) || "apple-obsidian";
-  document.documentElement.setAttribute("data-theme", savedTheme);
-  if (themeSelect) {
-    themeSelect.value = savedTheme;
-    themeSelect.addEventListener("change", () => {
-      const next = themeSelect.value;
-      document.documentElement.setAttribute("data-theme", next);
-      localStorage.setItem(STORAGE_THEME_KEY, next);
-    });
-  }
-
-  // DOM references (safe for subpages that only share navbar/theme/status)
+  // DOM references
   const engineStatusBtn = document.getElementById("engineStatusBtn");
   const ffmpegStatusPill = document.getElementById("ffmpegStatusPill");
   const ffmpegBanner = document.getElementById("ffmpegBanner");
-  const remoteNotice = document.getElementById("remoteNotice");
-  const remoteEngineLabel = document.getElementById("remoteEngineLabel");
-  const retryEngineBtn = document.getElementById("retryEngineBtn");
 
   const engineModal = document.getElementById("engineModal");
   const closeModalBtn = document.getElementById("closeModalBtn");
@@ -53,6 +36,42 @@
   const resetEngineBtn = document.getElementById("resetEngineBtn");
   const saveEngineBtn = document.getElementById("saveEngineBtn");
 
+  // Guide 2-part tab logic (on guide.html)
+  const guideTabBtns = document.querySelectorAll("[data-guide-tab]");
+  const guidePanelBrowser = document.getElementById("guidePanelBrowser");
+  const guidePanelLocal = document.getElementById("guidePanelLocal");
+
+  function setActiveGuideTab(tabName) {
+    if (!guidePanelBrowser || !guidePanelLocal) return;
+    const isLocal = tabName === "local";
+    guidePanelBrowser.classList.toggle("hidden", isLocal);
+    guidePanelLocal.classList.toggle("hidden", !isLocal);
+    guideTabBtns.forEach((btn) => {
+      const active = btn.dataset.guideTab === (isLocal ? "local" : "browser");
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    });
+  }
+
+  if (guideTabBtns.length > 0) {
+    guideTabBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const tab = btn.dataset.guideTab;
+        history.replaceState(null, "", `#${tab}`);
+        setActiveGuideTab(tab);
+      });
+    });
+    if (window.location.hash === "#local") {
+      setActiveGuideTab("local");
+    } else {
+      setActiveGuideTab("browser");
+    }
+    window.addEventListener("hashchange", () => {
+      setActiveGuideTab(window.location.hash === "#local" ? "local" : "browser");
+    });
+  }
+
+  // Downloader DOM references (on index.html)
   const fetchForm = document.getElementById("fetchForm");
   const urlInput = document.getElementById("urlInput");
   const clearBtn = document.getElementById("clearBtn");
@@ -76,6 +95,13 @@
   const mediaTitle = document.getElementById("mediaTitle");
   const mediaUploader = document.getElementById("mediaUploader");
   const mediaViews = document.getElementById("mediaViews");
+
+  const engineFormatControls = document.getElementById("engineFormatControls");
+  const browserFormatControls = document.getElementById("browserFormatControls");
+  const browserDirectDownloadBtn = document.getElementById("browserDirectDownloadBtn");
+  const browserThumbDownloadBtn = document.getElementById("browserThumbDownloadBtn");
+  const browserOpenSourceBtn = document.getElementById("browserOpenSourceBtn");
+  const browserEngineNote = document.getElementById("browserEngineNote");
 
   const segButtons = document.querySelectorAll(".seg-btn");
   const containerWrap = document.getElementById("containerWrap");
@@ -121,8 +147,8 @@
     return /^https?:\/\/\S+/i.test(value.trim());
   }
 
-  async function apiRequest(path, options = {}) {
-    const response = await fetch(apiUrl(path), {
+  async function apiRequest(url, options = {}) {
+    const response = await fetch(url, {
       headers: { "Content-Type": "application/json" },
       ...options,
     });
@@ -140,34 +166,37 @@
   }
 
   async function checkSystemHealth() {
-    if (!engineStatusBtn || !ffmpegStatusPill) return;
+    if (!engineStatusBtn) return;
     try {
-      const health = await apiRequest("/api/health");
+      const health = await apiRequest(apiUrl("/api/health"));
       state.engineOnline = true;
-      engineStatusBtn.textContent = `yt-dlp ${health.yt_dlp_version}`;
+      engineStatusBtn.textContent = `Engine Ready (${health.yt_dlp_version})`;
       engineStatusBtn.className = "status-pill status-ok";
-      if (remoteNotice) remoteNotice.classList.add("hidden");
 
       state.ffmpegAvailable = Boolean(health.ffmpeg && health.ffmpeg.available);
-      if (state.ffmpegAvailable) {
-        ffmpegStatusPill.textContent = "FFmpeg Ready";
-        ffmpegStatusPill.className = "status-pill status-ok";
-        if (ffmpegBanner) ffmpegBanner.classList.add("hidden");
-      } else {
-        ffmpegStatusPill.textContent = "FFmpeg Missing";
-        ffmpegStatusPill.className = "status-pill status-warn";
-        if (ffmpegBanner) ffmpegBanner.classList.remove("hidden");
+      if (ffmpegStatusPill) {
+        ffmpegStatusPill.classList.remove("hidden");
+        if (state.ffmpegAvailable) {
+          ffmpegStatusPill.textContent = "FFmpeg Ready";
+          ffmpegStatusPill.className = "status-pill status-ok";
+          if (ffmpegBanner) ffmpegBanner.classList.add("hidden");
+        } else {
+          ffmpegStatusPill.textContent = "FFmpeg Missing";
+          ffmpegStatusPill.className = "status-pill status-warn";
+          if (ffmpegBanner) ffmpegBanner.classList.remove("hidden");
+        }
       }
     } catch {
       state.engineOnline = false;
-      engineStatusBtn.textContent = isLocalServer ? "Engine Offline" : "Connect Engine";
-      engineStatusBtn.className = isLocalServer ? "status-pill status-err" : "status-pill status-warn";
-      ffmpegStatusPill.textContent = "Standby";
-      ffmpegStatusPill.className = "status-pill status-neutral";
+      if (ffmpegStatusPill) ffmpegStatusPill.classList.add("hidden");
       if (ffmpegBanner) ffmpegBanner.classList.add("hidden");
-      if (remoteNotice) {
-        if (remoteEngineLabel) remoteEngineLabel.textContent = state.apiBase || "http://127.0.0.1:8000";
-        remoteNotice.classList.remove("hidden");
+
+      if (isLocalServer) {
+        engineStatusBtn.textContent = "Engine Offline";
+        engineStatusBtn.className = "status-pill status-warn";
+      } else {
+        engineStatusBtn.textContent = "Browser Mode";
+        engineStatusBtn.className = "status-pill status-ok";
       }
     }
   }
@@ -175,7 +204,9 @@
   // Modal controls
   if (engineStatusBtn && engineModal) {
     engineStatusBtn.addEventListener("click", () => {
-      if (engineUrlInput) engineUrlInput.value = state.apiBase || (isLocalServer ? "" : "http://127.0.0.1:8000");
+      if (engineUrlInput) {
+        engineUrlInput.value = localStorage.getItem(STORAGE_ENGINE_KEY) || "";
+      }
       engineModal.classList.remove("hidden");
     });
   }
@@ -186,40 +217,35 @@
     });
   }
   if (resetEngineBtn && engineUrlInput) {
-    resetEngineBtn.addEventListener("click", () => {
+    resetEngineBtn.addEventListener("click", async () => {
       localStorage.removeItem(STORAGE_ENGINE_KEY);
-      state.apiBase = resolveInitialApiBase();
-      engineUrlInput.value = state.apiBase;
-      checkSystemHealth();
-      restoreExistingTasks();
+      state.apiBase = resolveSavedEngine();
+      engineUrlInput.value = "";
       if (engineModal) engineModal.classList.add("hidden");
-      showToast("Reset backend URL to default", "info");
+      await checkSystemHealth();
+      showToast("Switched to auto-detect mode", "info");
     });
   }
   if (saveEngineBtn && engineUrlInput) {
     saveEngineBtn.addEventListener("click", async () => {
       const cleaned = engineUrlInput.value.trim().replace(/\/+$/, "");
-      localStorage.setItem(STORAGE_ENGINE_KEY, cleaned);
-      state.apiBase = cleaned;
+      if (cleaned) {
+        localStorage.setItem(STORAGE_ENGINE_KEY, cleaned);
+        state.apiBase = cleaned;
+      } else {
+        localStorage.removeItem(STORAGE_ENGINE_KEY);
+        state.apiBase = resolveSavedEngine();
+      }
       if (engineModal) engineModal.classList.add("hidden");
       await checkSystemHealth();
-      await restoreExistingTasks();
-      showToast(state.engineOnline ? "Connected to AteXGrab Engine!" : "Could not reach that backend URL", state.engineOnline ? "success" : "error");
-    });
-  }
-  if (retryEngineBtn) {
-    retryEngineBtn.addEventListener("click", async () => {
-      await checkSystemHealth();
-      if (state.engineOnline) {
-        await restoreExistingTasks();
-        showToast("Connected to local AteXGrab Engine!", "success");
-      } else {
-        showToast("Local server still unreachable on " + (state.apiBase || "same origin"), "error");
-      }
+      if (fetchForm) await restoreExistingTasks();
+      showToast(
+        state.engineOnline ? "Connected to AteXGrab engine!" : "Using Browser Mode (backend unreachable)",
+        state.engineOnline ? "success" : "info"
+      );
     });
   }
 
-  // Stop here on static Guide / License subpages
   if (!fetchForm) {
     checkSystemHealth();
     return;
@@ -227,7 +253,7 @@
 
   function setFetchLoading(isLoading) {
     fetchBtn.disabled = isLoading;
-    if (fetchBtnLabel) fetchBtnLabel.textContent = isLoading ? "Loading..." : "Fetch Media";
+    if (fetchBtnLabel) fetchBtnLabel.textContent = isLoading ? "Fetching..." : "Fetch Media";
     if (fetchSpinner) fetchSpinner.classList.toggle("hidden", !isLoading);
   }
 
@@ -282,9 +308,12 @@
     searchSection.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
-  function renderPreview(info) {
+  function renderEnginePreview(info) {
     state.mediaInfo = info;
     state.ffmpegAvailable = Boolean(info.ffmpeg_available);
+
+    engineFormatControls.classList.remove("hidden");
+    browserFormatControls.classList.add("hidden");
 
     mediaTitle.textContent = info.title || "Untitled Media";
     mediaUploader.textContent = info.uploader || "Unknown Creator";
@@ -309,8 +338,54 @@
     previewSection.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
+  function renderBrowserPreview(info) {
+    state.mediaInfo = info;
+
+    engineFormatControls.classList.add("hidden");
+    browserFormatControls.classList.remove("hidden");
+
+    mediaTitle.textContent = info.title || "Media Link";
+    mediaUploader.textContent = info.uploader || info.platform || "Web";
+    mediaPlatform.textContent = info.platform || "Web";
+    mediaDuration.textContent = info.direct_media_ext ? info.direct_media_ext.toUpperCase() : "Preview";
+    mediaViews.textContent = info.webpage_url || "";
+    liveBadge.classList.add("hidden");
+
+    if (info.thumbnail) {
+      mediaThumb.src = info.thumbnail;
+      mediaThumb.classList.remove("hidden");
+      thumbFallback.classList.add("hidden");
+    } else {
+      mediaThumb.classList.add("hidden");
+      thumbFallback.classList.remove("hidden");
+    }
+
+    const safeName = (info.title || "atexgrab-media").replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 60);
+
+    if (info.direct_media_url) {
+      const ext = info.direct_media_ext || "mp4";
+      browserDirectDownloadBtn.href = `/.netlify/functions/inspect?action=download&target=${encodeURIComponent(info.direct_media_url)}&filename=${encodeURIComponent(`${safeName}.${ext}`)}`;
+      browserDirectDownloadBtn.classList.remove("hidden");
+    } else {
+      browserDirectDownloadBtn.classList.add("hidden");
+    }
+
+    if (info.thumbnail) {
+      browserThumbDownloadBtn.href = `/.netlify/functions/inspect?action=download&target=${encodeURIComponent(info.thumbnail)}&filename=${encodeURIComponent(`${safeName}-thumbnail.jpg`)}`;
+      browserThumbDownloadBtn.classList.remove("hidden");
+    } else {
+      browserThumbDownloadBtn.classList.add("hidden");
+    }
+
+    browserOpenSourceBtn.href = info.webpage_url || "#";
+    browserEngineNote.classList.toggle("hidden", !info.requires_local_engine);
+
+    previewSection.classList.remove("hidden");
+    previewSection.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
   function renderQualityOptions() {
-    if (!state.mediaInfo) return;
+    if (!state.mediaInfo || state.mediaInfo.mode === "browser") return;
 
     const isVideo = state.mode === "video";
     const options = isVideo ? state.mediaInfo.video_options : state.mediaInfo.audio_options;
@@ -362,11 +437,21 @@
     showFetchError("");
     setFetchLoading(true);
     try {
-      const info = await apiRequest("/api/info", {
-        method: "POST",
-        body: JSON.stringify({ url }),
-      });
-      renderPreview(info);
+      if (state.engineOnline) {
+        const info = await apiRequest(apiUrl("/api/info"), {
+          method: "POST",
+          body: JSON.stringify({ url }),
+        });
+        renderEnginePreview(info);
+      } else if (!isLocalServer) {
+        const info = await apiRequest("/.netlify/functions/inspect", {
+          method: "POST",
+          body: JSON.stringify({ url }),
+        });
+        renderBrowserPreview(info);
+      } else {
+        throw new Error("Local AteXGrab server is not responding. Restart uvicorn on http://127.0.0.1:8000.");
+      }
     } catch (err) {
       showFetchError(err.message || "Could not extract media details.");
     } finally {
@@ -375,16 +460,20 @@
   }
 
   async function searchQuery(query) {
+    if (!state.engineOnline) {
+      showFetchError("Keyword search requires the Local Setup engine. In Browser Mode, please paste a direct URL.");
+      return;
+    }
     showFetchError("");
     setFetchLoading(true);
     try {
-      const data = await apiRequest("/api/search", {
+      const data = await apiRequest(apiUrl("/api/search"), {
         method: "POST",
         body: JSON.stringify({ query, limit: 6 }),
       });
       renderSearchResults(query, data.results || []);
     } catch (err) {
-      showFetchError(err.message || "Search failed. Make sure the AteXGrab backend is running.");
+      showFetchError(err.message || "Search failed.");
     } finally {
       setFetchLoading(false);
     }
@@ -394,7 +483,7 @@
     event.preventDefault();
     const raw = urlInput.value.trim();
     if (!raw) {
-      showFetchError("Please paste a media URL or enter search keywords.");
+      showFetchError("Please paste a valid media link first.");
       urlInput.focus();
       return;
     }
@@ -408,7 +497,7 @@
   }
 
   async function handleStartDownload() {
-    if (!state.mediaInfo) return;
+    if (!state.mediaInfo || !state.engineOnline) return;
 
     const url = state.mediaInfo.webpage_url || urlInput.value.trim();
     const isVideo = state.mode === "video";
@@ -423,7 +512,7 @@
 
     downloadBtn.disabled = true;
     try {
-      const task = await apiRequest("/api/download", {
+      const task = await apiRequest(apiUrl("/api/download"), {
         method: "POST",
         body: JSON.stringify({
           url,
@@ -553,7 +642,7 @@
     await Promise.all(
       activeTasks.map(async (t) => {
         try {
-          const updated = await apiRequest(`/api/progress/${t.task_id}`);
+          const updated = await apiRequest(apiUrl(`/api/progress/${t.task_id}`));
           upsertTask(updated);
         } catch {
           // Ignore transient polling error
@@ -575,8 +664,9 @@
   }
 
   async function restoreExistingTasks() {
+    if (!state.engineOnline) return;
     try {
-      const res = await apiRequest("/api/tasks");
+      const res = await apiRequest(apiUrl("/api/tasks"));
       if (res && Array.isArray(res.tasks)) {
         res.tasks.forEach((task) => {
           if (task.status === "completed") state.autoTriggeredFiles.add(task.task_id);
@@ -588,7 +678,7 @@
         }
       }
     } catch {
-      // Offline or not started yet
+      // Ignore
     }
   }
 
@@ -657,14 +747,14 @@
 
     if (action === "cancel") {
       try {
-        const updated = await apiRequest(`/api/cancel/${id}`, { method: "POST" });
+        const updated = await apiRequest(apiUrl(`/api/cancel/${id}`), { method: "POST" });
         upsertTask(updated);
       } catch (err) {
         showToast(err.message, "error");
       }
     } else if (action === "remove") {
       try {
-        await apiRequest(`/api/tasks/${id}`, { method: "DELETE" });
+        await apiRequest(apiUrl(`/api/tasks/${id}`), { method: "DELETE" });
         state.tasks.delete(id);
         renderTasks();
       } catch (err) {
@@ -680,7 +770,7 @@
     await Promise.all(
       finished.map(async (t) => {
         try {
-          await apiRequest(`/api/tasks/${t.task_id}`, { method: "DELETE" });
+          await apiRequest(apiUrl(`/api/tasks/${t.task_id}`), { method: "DELETE" });
           state.tasks.delete(t.task_id);
         } catch {
           // Ignore individual cleanup error
@@ -690,6 +780,8 @@
     renderTasks();
   });
 
-  checkSystemHealth();
-  restoreExistingTasks();
+  (async () => {
+    await checkSystemHealth();
+    await restoreExistingTasks();
+  })();
 })();
