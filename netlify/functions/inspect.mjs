@@ -97,6 +97,7 @@ export default async (req) => {
   const reqUrl = new URL(req.url);
   if (req.method === "GET" && reqUrl.searchParams.get("action") === "download") {
     const target = reqUrl.searchParams.get("target") || "";
+    const isInline = reqUrl.searchParams.get("inline") === "1";
     const filename = (reqUrl.searchParams.get("filename") || "atexgrab-media").replace(/["\\\r\n]/g, "_");
     let parsed;
     try {
@@ -109,7 +110,7 @@ export default async (req) => {
     }
 
     const upstream = await fetch(parsed.toString(), {
-      headers: { "User-Agent": "AteXGrab/1.1" },
+      headers: { "User-Agent": "AteXGrab/1.2" },
     });
     if (!upstream.ok) {
       return Response.json({ detail: `Upstream returned ${upstream.status}` }, { status: 502 });
@@ -124,7 +125,7 @@ export default async (req) => {
       status: 200,
       headers: {
         "Content-Type": contentType,
-        "Content-Disposition": `attachment; filename="${filename}"`,
+        "Content-Disposition": isInline ? "inline" : `attachment; filename="${filename}"`,
         "Cache-Control": "no-store",
       },
     });
@@ -200,6 +201,7 @@ export default async (req) => {
   let title = null;
   let uploader = null;
   let thumbnail = null;
+  let thumbnailFallback = null;
 
   if (platform === "YouTube") {
     const oembed = await fetchJsonWithTimeout(
@@ -211,11 +213,16 @@ export default async (req) => {
       uploader = oembed.author_name || "YouTube";
       thumbnail = oembed.thumbnail_url || null;
     }
-    if (vid && !thumbnail) {
-      thumbnail = `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
-    }
     if (vid) {
-      thumbnail = `https://i.ytimg.com/vi/${vid}/maxresdefault.jpg`;
+      const hq = `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
+      thumbnailFallback = thumbnail || hq;
+      const maxResUrl = `https://i.ytimg.com/vi/${vid}/maxresdefault.jpg`;
+      try {
+        const checkMax = await fetch(maxResUrl, { method: "HEAD" });
+        thumbnail = checkMax.ok ? maxResUrl : thumbnailFallback;
+      } catch {
+        thumbnail = thumbnailFallback;
+      }
     }
   } else if (platform === "Vimeo") {
     const oembed = await fetchJsonWithTimeout(
@@ -323,6 +330,7 @@ export default async (req) => {
     uploader: uploader || platform,
     webpage_url: parsed.toString(),
     thumbnail,
+    thumbnail_fallback: thumbnailFallback || thumbnail,
     direct_media_url: directMediaUrl,
     direct_media_ext: directMediaUrl ? "mp4" : null,
     is_audio_file: false,

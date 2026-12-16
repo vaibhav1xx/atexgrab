@@ -178,6 +178,7 @@
 
   const previewSection = document.getElementById("previewSection");
   const mediaThumb = document.getElementById("mediaThumb");
+  const mediaVideoPlayer = document.getElementById("mediaVideoPlayer");
   const thumbFallback = document.getElementById("thumbFallback");
   const mediaPlatform = document.getElementById("mediaPlatform");
   const mediaDuration = document.getElementById("mediaDuration");
@@ -210,6 +211,7 @@
   const downloadSubBtn = document.getElementById("downloadSubBtn");
   const downloadBtn = document.getElementById("downloadBtn");
   const downloadBtnLabel = document.getElementById("downloadBtnLabel");
+  const downloadThumbBtn = document.getElementById("downloadThumbBtn");
 
   const queueSection = document.getElementById("queueSection");
   const tasksList = document.getElementById("tasksList");
@@ -620,6 +622,54 @@
     chip.addEventListener("click", () => applyQuickProfile(chip.dataset.profile));
   });
 
+  function getThumbnailProxyUrl(rawUrl, filename, inline = false) {
+    if (!rawUrl) return "";
+    if (state.engineOnline) {
+      return apiUrl(`/api/thumbnail-proxy?url=${encodeURIComponent(rawUrl)}&filename=${encodeURIComponent(filename || "thumbnail.jpg")}&inline=${inline ? "true" : "false"}`);
+    }
+    return `/.netlify/functions/inspect?action=download&target=${encodeURIComponent(rawUrl)}&filename=${encodeURIComponent(filename || "thumbnail.jpg")}${inline ? "&inline=1" : ""}`;
+  }
+
+  let thumbFallbackQueue = [];
+
+  function setPreviewMedia(info) {
+    thumbFallbackQueue = [];
+    if (mediaVideoPlayer) {
+      mediaVideoPlayer.pause();
+      mediaVideoPlayer.removeAttribute("src");
+      mediaVideoPlayer.classList.add("hidden");
+    }
+
+    if (info.direct_media_url && !info.is_audio_file && mediaVideoPlayer) {
+      mediaThumb.classList.add("hidden");
+      thumbFallback.classList.add("hidden");
+      mediaVideoPlayer.src = info.direct_media_url;
+      mediaVideoPlayer.poster = info.thumbnail || "";
+      mediaVideoPlayer.classList.remove("hidden");
+      return;
+    }
+
+    const candidates = [];
+    if (info.thumbnail) candidates.push(info.thumbnail);
+    if (info.thumbnail_fallback && info.thumbnail_fallback !== info.thumbnail) {
+      candidates.push(info.thumbnail_fallback);
+    }
+    if (info.thumbnail) {
+      candidates.push(getThumbnailProxyUrl(info.thumbnail, "preview.jpg", true));
+    }
+
+    if (candidates.length > 0) {
+      const first = candidates.shift();
+      thumbFallbackQueue = candidates;
+      mediaThumb.src = first;
+      mediaThumb.classList.remove("hidden");
+      thumbFallback.classList.add("hidden");
+    } else {
+      mediaThumb.classList.add("hidden");
+      thumbFallback.classList.remove("hidden");
+    }
+  }
+
   function renderEnginePreview(info) {
     state.mediaInfo = info;
     state.ffmpegAvailable = Boolean(info.ffmpeg_available);
@@ -636,13 +686,17 @@
     mediaViews.textContent = viewsText || info.webpage_url || "";
     liveBadge.classList.toggle("hidden", !info.is_live);
 
-    if (info.thumbnail) {
-      mediaThumb.src = info.thumbnail;
-      mediaThumb.classList.remove("hidden");
-      thumbFallback.classList.add("hidden");
-    } else {
-      mediaThumb.classList.add("hidden");
-      thumbFallback.classList.remove("hidden");
+    setPreviewMedia(info);
+
+    const safeName = (info.title || "atexgrab-thumbnail").replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 60);
+    if (downloadThumbBtn) {
+      if (info.thumbnail) {
+        downloadThumbBtn.href = getThumbnailProxyUrl(info.thumbnail, `${safeName}-thumbnail.jpg`, false);
+        downloadThumbBtn.setAttribute("download", `${safeName}-thumbnail.jpg`);
+        downloadThumbBtn.classList.remove("hidden");
+      } else {
+        downloadThumbBtn.classList.add("hidden");
+      }
     }
 
     // Reset trim inputs cleanly for new media
@@ -685,27 +739,26 @@
     mediaViews.textContent = info.webpage_url || "";
     liveBadge.classList.add("hidden");
 
-    if (info.thumbnail) {
-      mediaThumb.src = info.thumbnail;
-      mediaThumb.classList.remove("hidden");
-      thumbFallback.classList.add("hidden");
-    } else {
-      mediaThumb.classList.add("hidden");
-      thumbFallback.classList.remove("hidden");
-    }
+    setPreviewMedia(info);
 
     const safeName = (info.title || "atexgrab-media").replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 60);
 
     if (info.direct_media_url) {
       const ext = info.direct_media_ext || "mp4";
       browserDirectDownloadBtn.href = `/.netlify/functions/inspect?action=download&target=${encodeURIComponent(info.direct_media_url)}&filename=${encodeURIComponent(`${safeName}.${ext}`)}`;
-      browserDirectDownloadBtn.classList.remove("hidden");
+      browserDirectDownloadBtn.setAttribute("download", `${safeName}.${ext}`);
+      browserDirectDownloadBtn.textContent = info.is_audio_file ? "Download Audio" : "Download Video";
+      browserDirectDownloadBtn.dataset.requiresEngine = "false";
     } else {
-      browserDirectDownloadBtn.classList.add("hidden");
+      browserDirectDownloadBtn.href = "#";
+      browserDirectDownloadBtn.removeAttribute("download");
+      browserDirectDownloadBtn.textContent = "Download Video";
+      browserDirectDownloadBtn.dataset.requiresEngine = "true";
     }
 
     if (info.thumbnail) {
-      browserThumbDownloadBtn.href = `/.netlify/functions/inspect?action=download&target=${encodeURIComponent(info.thumbnail)}&filename=${encodeURIComponent(`${safeName}-thumbnail.jpg`)}`;
+      browserThumbDownloadBtn.href = getThumbnailProxyUrl(info.thumbnail, `${safeName}-thumbnail.jpg`, false);
+      browserThumbDownloadBtn.setAttribute("download", `${safeName}-thumbnail.jpg`);
       browserThumbDownloadBtn.classList.remove("hidden");
     } else {
       browserThumbDownloadBtn.classList.add("hidden");
@@ -1170,7 +1223,23 @@
   }
 
   // Event listeners
+  if (browserDirectDownloadBtn) {
+    browserDirectDownloadBtn.addEventListener("click", (event) => {
+      if (browserDirectDownloadBtn.dataset.requiresEngine === "true") {
+        event.preventDefault();
+        browserEngineNote.classList.remove("hidden");
+        browserEngineNote.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        showToast("Video muxing requires Local Setup or a Cloud Engine URL (Thumbnail download works right here!)", "info");
+      }
+    });
+  }
+
   mediaThumb.addEventListener("error", () => {
+    if (thumbFallbackQueue.length > 0) {
+      const nextSrc = thumbFallbackQueue.shift();
+      mediaThumb.src = nextSrc;
+      return;
+    }
     mediaThumb.classList.add("hidden");
     thumbFallback.classList.remove("hidden");
   });

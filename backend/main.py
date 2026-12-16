@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import mimetypes
 import re
+import socket
 import sys
+import urllib.request
 from pathlib import Path
 from typing import Literal, Optional
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -269,6 +272,54 @@ async def download_completed_file(task_id: str) -> FileResponse:
 
     filename = task.filename or task.filepath.name
     return _file_download_response(task.filepath, filename)
+
+
+def _is_public_http_url(url: str) -> bool:
+    """Validate public http/https URLs before fetching thumbnails."""
+    parsed = urlparse(url)
+    if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
+        return False
+    host = parsed.hostname.lower()
+    if host in {"localhost", "127.0.0.1", "0.0.0.0", "::1"} or host.endswith(".local"):
+        return False
+    try:
+        ip = ipaddress.ip_address(socket.gethostbyname(host))
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+            return False
+    except OSError:
+        return False
+    return True
+
+
+def _fetch_remote_image(url: str) -> tuple[bytes, str]:
+    req = urllib.request.Request(url, headers={"User-Agent": "AteXGrab/1.2"})
+    with urllib.request.urlopen(req, timeout=8) as res:
+        ctype = (res.headers.get("Content-Type") or "image/jpeg").split(";")[0].strip().lower()
+        if not ctype.startswith("image/"):
+            raise HTTPException(status_code=415, detail="Remote URL is not an image.")
+        data = res.read(10 * 1024 * 1024)
+        return data, ctype
+
+
+@app.get("/api/thumbnail-proxy")
+async def thumbnail_proxy(url: str, filename: str = "thumbnail.jpg", inline: bool = False) -> Response:
+    """Fetch remote thumbnails server-side to bypass CDN hotlink/CORP blocks or trigger download."""
+    if not _is_public_http_url(url):
+        raise HTTPException(status_code=400, detail="Invalid thumbnail URL.")
+    try:
+        data, ctype = await asyncio.to_thread(_fetch_remote_image, url)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Failed to fetch thumbnail: {exc}") from exc
+
+    safe_name = _ascii_fallback_filename(filename)
+    disposition = "inline" if inline else f'attachment; filename="{safe_name}"'
+    return Response(
+        content=data,
+        media_type=ctype,
+        headers={"Content-Disposition": disposition, "Cache-Control": "no-store"},
+    )
 
 
 if FRONTEND_DIR.is_dir():
