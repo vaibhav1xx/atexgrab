@@ -355,7 +355,7 @@
       const card = document.createElement("div");
       card.className = "history-card";
       card.innerHTML = `
-        <img src="${escapeHtml(item.thumbnail || "/favicon.svg")}" alt="" class="history-thumb" loading="lazy" />
+        <img src="${escapeHtml(item.thumbnail || "/logo.png")}" alt="" class="history-thumb" loading="lazy" />
         <div class="history-meta">
           <div class="history-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div>
           <div class="history-sub">${escapeHtml(item.platform || "Web")} • ${escapeHtml(item.label || "Saved")}</div>
