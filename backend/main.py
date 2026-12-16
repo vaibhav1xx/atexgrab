@@ -1,0 +1,202 @@
+"""FastAPI server for AteXGrab — Universal Video & Audio Link Downloader."""
+
+from __future__ import annotations
+
+import asyncio
+import mimetypes
+import re
+import sys
+from pathlib import Path
+from typing import Literal, Optional
+from urllib.parse import quote
+
+from fastapi import FastAPI, HTTPException, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+
+from backend.downloader import InvalidURLError, MediaDownloader  # noqa: E402
+
+FRONTEND_DIR = BASE_DIR / "frontend"
+DOWNLOADS_DIR = BASE_DIR / "downloads"
+
+app = FastAPI(
+    title="AteXGrab",
+    description="Universal Video & Audio Link Downloader powered by yt-dlp and FFmpeg",
+    version="1.1.0",
+)
+
+# Allow published Netlify / GitHub Pages frontends and future Chrome extension to talk to local AteXGrab
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+    allow_private_network=True,
+    expose_headers=["Content-Disposition"],
+)
+
+
+downloader = MediaDownloader(downloads_dir=DOWNLOADS_DIR)
+
+
+class InfoRequest(BaseModel):
+    url: str = Field(..., min_length=1, description="Media page URL")
+
+
+class SearchRequest(BaseModel):
+    query: str = Field(..., min_length=1, description="Search keywords")
+    limit: int = Field(6, ge=1, le=10)
+
+
+class DownloadRequest(BaseModel):
+    url: str = Field(..., min_length=1, description="Media page URL")
+    mode: Literal["video", "audio"] = "video"
+    quality: str = "best"
+    container: str = "mp4"
+    title: Optional[str] = None
+
+
+def _ascii_fallback_filename(filename: str) -> str:
+    """Create an ASCII-safe fallback filename for Content-Disposition."""
+    cleaned = re.sub(r"[^\x20-\x7e]", "_", filename)
+    cleaned = cleaned.replace('"', "'").replace("\\", "_")
+    return cleaned or "download"
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon() -> Response:
+    """Serve favicon.ico cleanly without 404s."""
+    ico_path = FRONTEND_DIR / "favicon.ico"
+    if ico_path.is_file():
+        return FileResponse(str(ico_path), media_type="image/x-icon")
+    svg_path = FRONTEND_DIR / "favicon.svg"
+    if svg_path.is_file():
+        return FileResponse(str(svg_path), media_type="image/svg+xml")
+    return Response(status_code=204)
+
+
+@app.get("/api/health")
+async def health_check() -> dict:
+    """Return server health, yt-dlp version, and FFmpeg availability."""
+    return downloader.get_system_status()
+
+
+@app.post("/api/info")
+async def fetch_media_info(payload: InfoRequest) -> dict:
+    """Inspect a URL using yt-dlp and return metadata and available formats."""
+    try:
+        return await asyncio.to_thread(downloader.extract_info, payload.url)
+    except InvalidURLError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Unexpected error: {exc}") from exc
+
+
+@app.post("/api/search")
+async def search_media_items(payload: SearchRequest) -> dict:
+    """Search YouTube via yt-dlp when user enters keywords instead of a URL."""
+    try:
+        results = await asyncio.to_thread(downloader.search_media, payload.query, payload.limit)
+        return {"results": results}
+    except InvalidURLError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Search error: {exc}") from exc
+
+
+@app.post("/api/download")
+async def start_media_download(payload: DownloadRequest) -> dict:
+    """Queue a new download task and return its initial status and task_id."""
+    try:
+        task = downloader.start_download(
+            raw_url=payload.url,
+            mode=payload.mode,
+            quality=payload.quality,
+            container=payload.container,
+            title_hint=payload.title,
+        )
+        return task.to_dict()
+    except InvalidURLError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to start download: {exc}") from exc
+
+
+@app.get("/api/progress/{task_id}")
+async def get_download_progress(task_id: str) -> dict:
+    """Poll live download progress for a specific task."""
+    task = downloader.get_task(task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Download task not found.")
+    return task.to_dict()
+
+
+@app.get("/api/tasks")
+async def list_download_tasks() -> dict:
+    """List recent and active download tasks."""
+    return {"tasks": downloader.list_tasks()}
+
+
+@app.post("/api/cancel/{task_id}")
+async def cancel_download_task(task_id: str) -> dict:
+    """Cancel an in-progress download task."""
+    task = downloader.cancel_task(task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Download task not found.")
+    return task.to_dict()
+
+
+@app.delete("/api/tasks/{task_id}")
+async def delete_download_task(task_id: str) -> dict:
+    """Delete a download task and remove its temporary files."""
+    removed = downloader.delete_task(task_id)
+    if not removed:
+        raise HTTPException(status_code=404, detail="Download task not found.")
+    return {"deleted": True, "task_id": task_id}
+
+
+@app.get("/api/file/{task_id}")
+async def download_completed_file(task_id: str) -> FileResponse:
+    """Stream the completed media file to the browser as a download attachment."""
+    task = downloader.get_task(task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Download task not found.")
+    if task.status != "completed" or not task.filepath or not task.filepath.is_file():
+        raise HTTPException(status_code=409, detail="File is not ready for download.")
+
+    filename = task.filename or task.filepath.name
+    media_type, _ = mimetypes.guess_type(str(task.filepath))
+    fallback = _ascii_fallback_filename(filename)
+    encoded = quote(filename, safe="")
+
+    headers = {
+        "Content-Disposition": f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{encoded}",
+        "Cache-Control": "no-store",
+    }
+
+    return FileResponse(
+        path=str(task.filepath),
+        media_type=media_type or "application/octet-stream",
+        headers=headers,
+    )
+
+
+if FRONTEND_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run("backend.main:app", host="127.0.0.1", port=8000, reload=False)

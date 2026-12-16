@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="apple-obsidian">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Guide &amp; Chrome Extension Plan — AteXGrab</title>
+  <meta name="description" content="Complete user guide, local engine setup, Netlify integration, and Chrome Web Store extension plan for AteXGrab by Vaibhav Pareek." />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="bg-orbs" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <div class="navbar-wrap">
+    <header class="navbar">
+      <a href="/index.html" class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <path d="M12 3V15M12 15L7 10M12 15L17 10" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M4 17V19C4 20.1 4.9 21 6 21H18C19.1 21 20 20.1 20 19V17" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" />
+          </svg>
+        </div>
+        <div>
+          <span class="brand-title">AteXGrab</span>
+          <span class="brand-tag">by Vaibhav Pareek</span>
+        </div>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="/index.html" class="nav-link">Downloader</a>
+        <a href="/guide.html" class="nav-link active">Guide</a>
+        <a href="/license.html" class="nav-link">License</a>
+      </nav>
+
+      <div class="nav-right">
+        <label for="themeSelect" class="sr-only">Color theme</label>
+        <select id="themeSelect" class="theme-select" title="Switch color palette">
+          <option value="apple-obsidian">Apple Obsidian</option>
+          <option value="github-midnight">GitHub Midnight</option>
+          <option value="messenger-aurora">Messenger Aurora</option>
+          <option value="antigravity-frost">Antigravity Frost</option>
+        </select>
+
+        <button type="button" id="engineStatusBtn" class="status-pill status-neutral">Checking engine...</button>
+        <span id="ffmpegStatusPill" class="status-pill status-neutral">FFmpeg...</span>
+      </div>
+    </header>
+  </div>
+
+  <main class="app-shell">
+    <section class="doc-hero glass-panel">
+      <div class="hero-badge">Documentation • Created by Vaibhav Pareek</div>
+      <h1>AteXGrab <span class="gradient-text">Setup &amp; Usage Guide</span></h1>
+      <p>
+        Everything you need to run AteXGrab locally, connect the hosted Netlify/GitHub web app to your local engine, install FFmpeg, and build the Chrome Web Store companion extension.
+      </p>
+    </section>
+
+    <section class="doc-grid">
+      <article class="doc-card glass-panel">
+        <h2>1. Quick Start (Local Full-Stack)</h2>
+        <p>Clone the repository, install Python dependencies, and launch the single-command FastAPI server:</p>
+        <div class="code-block">python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r backend\requirements.txt
+uvicorn backend.main:app --host 127.0.0.1 --port 8000</div>
+        <p>Open <strong>http://127.0.0.1:8000</strong> in your browser. Static frontend files and API routes run together from one port.</p>
+      </article>
+
+      <article class="doc-card glass-panel">
+        <h2>2. FFmpeg Setup (HD &amp; Audio)</h2>
+        <p>FFmpeg is required for merging separate 1080p/4K video + audio streams and converting audio to MP3, M4A, or WAV:</p>
+        <div class="code-block"># Windows (WinGet)
+winget install Gyan.FFmpeg
+
+# macOS (Homebrew)
+brew install ffmpeg
+
+# Ubuntu / Debian
+sudo apt install -y ffmpeg</div>
+        <p>AteXGrab automatically checks both your system <code>PATH</code> and WinGet package directories. Restart the server after installing FFmpeg.</p>
+      </article>
+
+      <article class="doc-card glass-panel">
+        <h2>3. Using the Hosted Netlify / GitHub Site</h2>
+        <p>Static hosts (Netlify &amp; GitHub Pages) serve the AteXGrab interface globally over HTTPS. To download media from the hosted page:</p>
+        <ol>
+          <li>Run the local AteXGrab backend on your machine (<code>127.0.0.1:8000</code>).</li>
+          <li>Visit the hosted Netlify or GitHub Pages site.</li>
+          <li>The backend includes CORS &amp; Private Network Access headers so the hosted UI talks directly to your local engine — or click the <strong>Engine</strong> pill in the navbar to point to a custom server URL.</li>
+        </ol>
+      </article>
+
+      <article class="doc-card glass-panel">
+        <h2>4. Supported Inputs &amp; Shortcuts</h2>
+        <ul>
+          <li><strong>Direct Links:</strong> YouTube, Instagram, TikTok, X (Twitter), Facebook, Reddit, Vimeo, Twitch, SoundCloud, and 1,000+ <code>yt-dlp</code> extractors.</li>
+          <li><strong>Keyword Search:</strong> Type any search query instead of a URL to browse top YouTube results directly inside AteXGrab.</li>
+          <li><strong>Themes:</strong> Switch seamlessly between <em>Apple Obsidian</em>, <em>GitHub Midnight</em>, <em>Messenger Aurora</em>, and <em>Antigravity Frost</em>.</li>
+        </ul>
+      </article>
+    </section>
+
+    <section class="doc-hero glass-panel" id="extension-roadmap">
+      <div class="hero-badge">Chrome Web Store Roadmap</div>
+      <h2>Chrome Extension Plan (Manifest V3)</h2>
+      <p>
+        A step-by-step architecture plan (documented in <code>CHROME_EXTENSION_PLAN.md</code>) for turning AteXGrab into a Chrome Web Store extension without violating Chrome Store policies:
+      </p>
+      <div class="doc-grid" style="margin-top: 12px;">
+        <div class="doc-card" style="background: var(--bg-surface); border: 1px solid var(--border-subtle);">
+          <h3>Phase 1 — Companion Popup + Local Engine</h3>
+          <ul>
+            <li><strong>Manifest V3</strong> with <code>activeTab</code>, <code>contextMenus</code>, and <code>storage</code> permissions only.</li>
+            <li>Detects the current tab URL (YouTube, X, Instagram, Reddit, etc.) and shows quality/audio buttons inside a glassmorphic popup.</li>
+            <li>Sends jobs to the local AteXGrab FastAPI server (or Native Messaging Host) and tracks progress via Chrome notifications.</li>
+          </ul>
+        </div>
+        <div class="doc-card" style="background: var(--bg-surface); border: 1px solid var(--border-subtle);">
+          <h3>Phase 2 — Native Messaging &amp; CWS Compliance</h3>
+          <ul>
+            <li>Important: Chrome Web Store policy prohibits extensions that directly download YouTube videos inside the store-hosted package.</li>
+            <li>Publish AteXGrab Companion as a universal <strong>link-inspector &amp; local-bridge utility</strong> (or distribute the full YouTube-enabled build via GitHub Releases / Developer Mode).</li>
+            <li>Includes automated icon sizes (16/32/48/128px), privacy policy page, and zero remote code execution.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <footer class="site-footer">
+      <div>
+        <strong>AteXGrab</strong> • Created &amp; maintained by <strong>Vaibhav Pareek</strong> • MIT Licensed
+      </div>
+      <div class="footer-links">
+        <a href="/index.html">Downloader</a>
+        <a href="/guide.html">Guide</a>
+        <a href="/license.html">License</a>
+      </div>
+    </footer>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

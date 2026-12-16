@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Downloads (temporary & output media)
+downloads/*
+!downloads/.gitkeep
+
+# Netlify local link state
+.netlify/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

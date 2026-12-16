@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="apple-obsidian">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AteXGrab — Universal Video &amp; Audio Link Downloader</title>
+  <meta name="description" content="AteXGrab by Vaibhav Pareek — Fast, ad-free universal video and audio downloader for YouTube, Instagram, TikTok, X, Facebook, Reddit, and 1,000+ sites." />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="bg-orbs" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <div class="navbar-wrap">
+    <header class="navbar">
+      <a href="/index.html" class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <path d="M12 3V15M12 15L7 10M12 15L17 10" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M4 17V19C4 20.1 4.9 21 6 21H18C19.1 21 20 20.1 20 19V17" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" />
+          </svg>
+        </div>
+        <div>
+          <span class="brand-title">AteXGrab</span>
+          <span class="brand-tag">by Vaibhav Pareek</span>
+        </div>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="/index.html" class="nav-link active">Downloader</a>
+        <a href="/guide.html" class="nav-link">Guide</a>
+        <a href="/license.html" class="nav-link">License</a>
+      </nav>
+
+      <div class="nav-right">
+        <label for="themeSelect" class="sr-only">Color theme</label>
+        <select id="themeSelect" class="theme-select" title="Switch color palette">
+          <option value="apple-obsidian">Apple Obsidian</option>
+          <option value="github-midnight">GitHub Midnight</option>
+          <option value="messenger-aurora">Messenger Aurora</option>
+          <option value="antigravity-frost">Antigravity Frost</option>
+        </select>
+
+        <button type="button" id="engineStatusBtn" class="status-pill status-neutral" title="Click to configure local/remote backend URL">
+          Checking engine...
+        </button>
+        <span id="ffmpegStatusPill" class="status-pill status-neutral">FFmpeg...</span>
+      </div>
+    </header>
+  </div>
+
+  <div class="app-shell">
+    <!-- SnapYT-inspired Hero + Input -->
+    <section class="hero" aria-label="Media downloader hero">
+      <div class="hero-badge">Zero Ads • Local-First Engine • 1,000+ Sites</div>
+      <h1 class="hero-title">
+        Grab any <span class="gradient-text">Video or Audio</span> cleanly in seconds.
+      </h1>
+      <p class="hero-subtitle">
+        Paste a link from YouTube, Instagram, TikTok, X, Facebook, or Reddit — or search YouTube directly — then save crisp MP4, MKV, MP3, or WAV straight to your device.
+      </p>
+
+      <div class="hero-input-card glass-panel">
+        <form id="fetchForm" class="url-form" novalidate>
+          <label for="urlInput" class="sr-only">Media URL or search query</label>
+          <div class="input-wrapper">
+            <span class="input-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/>
+                <path d="M20 20L16.65 16.65" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <input
+              type="text"
+              id="urlInput"
+              class="url-input"
+              placeholder="Paste any video link or type keywords to search YouTube..."
+              autocomplete="off"
+              spellcheck="false"
+              required
+            />
+            <button type="button" id="clearBtn" class="icon-btn hidden" title="Clear input" aria-label="Clear input">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                <path d="M18 6L6 18M6 6L18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+            </button>
+            <button type="button" id="pasteBtn" class="ghost-btn" title="Paste from clipboard">
+              Paste
+            </button>
+          </div>
+
+          <button type="submit" id="fetchBtn" class="primary-btn">
+            <span class="btn-label">Fetch Media</span>
+            <span class="spinner hidden" aria-hidden="true"></span>
+          </button>
+        </form>
+
+        <div class="platform-tags" aria-label="Supported platforms">
+          <span class="tag">YouTube 4K</span>
+          <span class="tag">Instagram Reels</span>
+          <span class="tag">TikTok</span>
+          <span class="tag">X / Twitter</span>
+          <span class="tag">Facebook</span>
+          <span class="tag">Reddit</span>
+          <span class="tag">SoundCloud</span>
+          <span class="tag tag-accent">+1,000 yt-dlp sites</span>
+        </div>
+
+        <div id="remoteNotice" class="alert-banner alert-warn hidden" role="status">
+          <div>
+            <strong>Local AteXGrab Engine not detected at <code id="remoteEngineLabel">http://127.0.0.1:8000</code>.</strong>
+            <span>Start your local FastAPI server (see <a href="/guide.html" style="color: var(--accent-1); font-weight: 700;">Guide</a>) or click the Engine pill above to connect a custom backend URL.</span>
+          </div>
+          <button type="button" id="retryEngineBtn" class="ghost-btn small-btn">Retry Connection</button>
+        </div>
+
+        <div id="ffmpegBanner" class="alert-banner alert-warn hidden" role="status">
+          <div>
+            <strong>FFmpeg not detected by the active backend.</strong>
+            <span>Single-file video &amp; original audio still work; restart your server if you just installed FFmpeg.</span>
+          </div>
+        </div>
+
+        <div id="fetchError" class="alert-error hidden" role="alert"></div>
+      </div>
+    </section>
+
+    <!-- Keyword Search Results (SnapYT style) -->
+    <section id="searchSection" class="card glass-panel hidden" aria-label="Search results">
+      <div class="section-header-inline">
+        <h2 id="searchHeading">Search Results</h2>
+        <button type="button" id="closeSearchBtn" class="ghost-btn small-btn">Close</button>
+      </div>
+      <div id="searchGrid" class="search-grid"></div>
+    </section>
+
+    <!-- Video Preview & Quality Selector -->
+    <section id="previewSection" class="card glass-panel hidden" aria-label="Media preview and format selection">
+      <div class="preview-layout">
+        <div class="thumbnail-box">
+          <img id="mediaThumb" src="" alt="Media thumbnail" class="thumbnail-img" />
+          <div class="thumbnail-fallback hidden" id="thumbFallback">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none">
+              <polygon points="5 3 19 12 5 21 5 3" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <span class="thumb-badge platform-badge" id="mediaPlatform">Web</span>
+          <span class="thumb-badge duration-badge" id="mediaDuration">0:00</span>
+        </div>
+
+        <div class="media-details">
+          <div class="media-meta-top">
+            <span class="live-badge hidden" id="liveBadge">LIVE</span>
+            <h2 id="mediaTitle" class="media-title">Media Title</h2>
+          </div>
+
+          <div class="media-submeta">
+            <span id="mediaUploader">Creator</span>
+            <span class="dot-sep" aria-hidden="true">•</span>
+            <span id="mediaViews"></span>
+          </div>
+
+          <div class="controls-bar">
+            <div class="segmented-control" role="tablist" aria-label="Download mode">
+              <button type="button" class="seg-btn active" data-mode="video" role="tab" aria-selected="true">
+                Video + Audio
+              </button>
+              <button type="button" class="seg-btn" data-mode="audio" role="tab" aria-selected="false">
+                Audio Only
+              </button>
+            </div>
+
+            <div class="container-select-wrap" id="containerWrap">
+              <label for="containerSelect" class="container-label">Container:</label>
+              <select id="containerSelect" class="container-select">
+                <option value="mp4">MP4 (Best Compatibility)</option>
+                <option value="mkv">MKV (Universal)</option>
+                <option value="webm">WEBM</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <div class="section-label-row">
+              <span class="section-label" id="qualityHeading">Select Video Quality</span>
+            </div>
+            <div id="qualityGrid" class="quality-grid" role="radiogroup" aria-label="Available qualities"></div>
+          </div>
+
+          <div>
+            <button type="button" id="downloadBtn" class="primary-btn download-cta">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M12 3V15M12 15L7 10M12 15L17 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M4 17V19C4 20.1 4.9 21 6 21H18C19.1 21 20 20.1 20 19V17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+              </svg>
+              <span id="downloadBtnLabel">Download Video</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Downloads Queue -->
+    <section id="queueSection" class="card glass-panel hidden" aria-label="Download queue and progress">
+      <div class="section-header-inline">
+        <h2>Downloads</h2>
+        <button type="button" id="clearFinishedBtn" class="ghost-btn small-btn hidden">
+          Clear Finished
+        </button>
+      </div>
+      <div id="tasksList" class="tasks-list"></div>
+    </section>
+
+    <!-- How It Works -->
+    <section class="section-block" aria-label="How AteXGrab works">
+      <div class="section-heading">
+        <h2>Three steps. Zero clutter.</h2>
+        <p>Designed like a native desktop tool — clean previews, instant quality picking, and real-time FFmpeg muxing.</p>
+      </div>
+      <div class="steps-grid">
+        <article class="step-card glass-panel">
+          <div class="step-num">1</div>
+          <h3>Paste Link or Search</h3>
+          <p>Drop a direct link from YouTube, Instagram, TikTok, X, Reddit, or Facebook — or type keywords to search YouTube directly.</p>
+        </article>
+        <article class="step-card glass-panel">
+          <div class="step-num">2</div>
+          <h3>Pick Quality &amp; Format</h3>
+          <p>Preview thumbnail, duration, and creator, then choose 4K/1080p/720p MP4/MKV video or 320 kbps MP3, M4A, and WAV audio.</p>
+        </article>
+        <article class="step-card glass-panel">
+          <div class="step-num">3</div>
+          <h3>Save Cleanly to Disk</h3>
+          <p>Watch live speed, ETA, and FFmpeg merge status. Completed files trigger an automatic browser save with clean filenames.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Feature Bento Grid -->
+    <section class="section-block" aria-label="Features">
+      <div class="section-heading">
+        <h2>Built for speed, quality &amp; privacy</h2>
+        <p>No popups, no shady redirects, and no third-party tracking servers touching your links.</p>
+      </div>
+      <div class="features-grid">
+        <article class="feature-card glass-panel">
+          <div class="feature-icon">4K</div>
+          <h3>Ultra HD &amp; High FPS</h3>
+          <p>Automatically pairs best H.264/VP9/AV1 video streams with crisp AAC/Opus audio via FFmpeg.</p>
+        </article>
+        <article class="feature-card glass-panel">
+          <div class="feature-icon">♪</div>
+          <h3>Studio Audio Extraction</h3>
+          <p>Convert any clip or music video into 320 kbps MP3, M4A, lossless WAV, or original source audio.</p>
+        </article>
+        <article class="feature-card glass-panel">
+          <div class="feature-icon">⚡</div>
+          <h3>Live Progress &amp; Cancel</h3>
+          <p>Real-time byte transfer, download speed, ETA telemetry, and clean cancellation at any moment.</p>
+        </article>
+        <article class="feature-card glass-panel">
+          <div class="feature-icon">🎨</div>
+          <h3>4 Curated Themes</h3>
+          <p>Switch instantly between Apple Obsidian, GitHub Midnight, Messenger Aurora, and Antigravity Frost.</p>
+        </article>
+        <article class="feature-card glass-panel">
+          <div class="feature-icon">🔒</div>
+          <h3>Local-First Architecture</h3>
+          <p>Runs on your own machine with FastAPI + yt-dlp. Even when opened on Netlify, it connects directly to your local engine.</p>
+        </article>
+        <article class="feature-card glass-panel">
+          <div class="feature-icon">🧩</div>
+          <h3>Chrome Extension Ready</h3>
+          <p>Includes a complete Manifest V3 Chrome Web Store extension blueprint for 1-click downloads from any tab.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section-block" aria-label="Frequently asked questions">
+      <div class="section-heading">
+        <h2>Frequently Asked Questions</h2>
+      </div>
+      <div class="faq-list">
+        <details class="faq-item glass-panel">
+          <summary>Why do I need the local engine when visiting the Netlify / GitHub URL?</summary>
+          <p>Static hosts like Netlify and GitHub Pages cannot run Python's <code>yt-dlp</code> or <code>FFmpeg</code> binaries on their servers. AteXGrab solves this cleanly: run the tiny FastAPI server locally once, and both <code>http://127.0.0.1:8000</code> and the published Netlify site connect to it seamlessly via CORS.</p>
+        </details>
+        <details class="faq-item glass-panel">
+          <summary>Why is FFmpeg important for 1080p and 4K downloads?</summary>
+          <p>Modern platforms like YouTube stream 1080p, 1440p, and 4K video separately from the audio track. FFmpeg merges them into one clean MP4/MKV file and powers MP3/M4A/WAV audio conversion.</p>
+        </details>
+        <details class="faq-item glass-panel">
+          <summary>Which sites are supported?</summary>
+          <p>YouTube, Instagram, TikTok, X (Twitter), Facebook, Reddit, Vimeo, Twitch, SoundCloud, Dailymotion, and 1,000+ other sites supported by <code>yt-dlp</code>.</p>
+        </details>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+      <div>
+        <strong>AteXGrab</strong> • Created &amp; maintained by <strong>Vaibhav Pareek</strong> • MIT Licensed
+      </div>
+      <div class="footer-links">
+        <a href="/index.html">Downloader</a>
+        <a href="/guide.html">Guide &amp; Extension Plan</a>
+        <a href="/license.html">License</a>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Engine Settings Modal -->
+  <div id="engineModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="engineModalTitle">
+    <div class="modal-card glass-panel">
+      <div class="modal-header">
+        <h3 id="engineModalTitle">AteXGrab Engine Connection</h3>
+        <button type="button" id="closeModalBtn" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+      <p style="font-size: 0.86rem; color: var(--text-secondary);">
+        Point the web interface to your local FastAPI backend (default <code>http://127.0.0.1:8000</code>) or leave blank when running directly from the local server.
+      </p>
+      <label for="engineUrlInput" class="section-label">Backend Base URL</label>
+      <input type="url" id="engineUrlInput" class="url-input" style="background: var(--bg-input); border: 1px solid var(--border-strong); border-radius: 10px; padding: 10px 12px;" placeholder="http://127.0.0.1:8000" />
+      <div class="code-block">uvicorn backend.main:app --host 127.0.0.1 --port 8000</div>
+      <div style="display: flex; gap: 10px; justify-content: flex-end;">
+        <button type="button" id="resetEngineBtn" class="ghost-btn">Reset Default</button>
+        <button type="button" id="saveEngineBtn" class="primary-btn" style="min-height: 40px; padding: 0 18px;">Save &amp; Test</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
