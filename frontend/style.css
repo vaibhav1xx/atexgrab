@@ -252,6 +252,32 @@ body {
   flex-shrink: 0;
 }
 
+.logo-light-only {
+  display: block;
+}
+
+.logo-dark-only {
+  display: none;
+}
+
+html[data-theme="dark"] .logo-light-only {
+  display: none;
+}
+
+html[data-theme="dark"] .logo-dark-only {
+  display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] .logo-light-only {
+    display: none;
+  }
+
+  html[data-theme="auto"] .logo-dark-only {
+    display: block;
+  }
+}
+
 .brand-title {
   font-size: 1.08rem;
   font-weight: 800;

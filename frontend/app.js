@@ -34,19 +34,44 @@
   // =========================================================================
   const themeButtons = document.querySelectorAll("[data-theme-choice]");
 
-  function applyTheme(choice) {
+  function isDarkActive() {
+    const choice = document.documentElement.getAttribute("data-theme") || "auto";
+    const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    return choice === "dark" || (choice === "auto" && prefersDark);
+  }
+
+  function syncFavicon() {
+    const favLink = document.getElementById("faviconLink");
+    if (favLink) {
+      favLink.href = isDarkActive() ? "/favicon-dark.png" : "/favicon-light.png";
+    }
+  }
+
+  function applyTheme(choice, refreshHistory = true) {
     const valid = ["auto", "light", "dark"].includes(choice) ? choice : "auto";
     document.documentElement.setAttribute("data-theme", valid);
     localStorage.setItem(STORAGE_THEME_KEY, valid);
     themeButtons.forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.themeChoice === valid);
     });
+    syncFavicon();
+    if (refreshHistory && document.getElementById("historyGrid")) {
+      renderHistory();
+    }
   }
 
-  applyTheme(localStorage.getItem(STORAGE_THEME_KEY) || "auto");
+  applyTheme(localStorage.getItem(STORAGE_THEME_KEY) || "auto", false);
   themeButtons.forEach((btn) => {
-    btn.addEventListener("click", () => applyTheme(btn.dataset.themeChoice));
+    btn.addEventListener("click", () => applyTheme(btn.dataset.themeChoice, true));
   });
+  if (window.matchMedia) {
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+      if ((localStorage.getItem(STORAGE_THEME_KEY) || "auto") === "auto") {
+        syncFavicon();
+        if (document.getElementById("historyGrid")) renderHistory();
+      }
+    });
+  }
 
   // =========================================================================
   // Guide 2-Part Tabs & Copy Code Buttons (guide.html)
@@ -355,7 +380,7 @@
       const card = document.createElement("div");
       card.className = "history-card";
       card.innerHTML = `
-        <img src="${escapeHtml(item.thumbnail || "/logo.png")}" alt="" class="history-thumb" loading="lazy" />
+        <img src="${escapeHtml(item.thumbnail || (isDarkActive() ? "/logo-dark.png" : "/logo-light.png"))}" alt="" class="history-thumb" loading="lazy" />
         <div class="history-meta">
           <div class="history-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div>
           <div class="history-sub">${escapeHtml(item.platform || "Web")} • ${escapeHtml(item.label || "Saved")}</div>
