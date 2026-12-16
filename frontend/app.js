@@ -6,6 +6,8 @@
     window.location.hostname === "localhost";
 
   const STORAGE_ENGINE_KEY = "atexgrab_engine_url";
+  const STORAGE_THEME_KEY = "atexgrab_theme_choice";
+  const STORAGE_HISTORY_KEY = "atexgrab_history_v1";
 
   function resolveSavedEngine() {
     const saved = localStorage.getItem(STORAGE_ENGINE_KEY);
@@ -18,25 +20,37 @@
     engineOnline: false,
     ffmpegAvailable: true,
     mediaInfo: null,
+    inputMode: "single",
     mode: "video",
     selectedQuality: "best",
     tasks: new Map(),
     autoTriggeredFiles: new Set(),
     pollTimer: null,
+    batchItems: [],
   };
 
-  // DOM references
-  const engineStatusBtn = document.getElementById("engineStatusBtn");
-  const ffmpegStatusPill = document.getElementById("ffmpegStatusPill");
-  const ffmpegBanner = document.getElementById("ffmpegBanner");
+  // =========================================================================
+  // Theme Switcher (Auto | Frost [light] | Midnight [dark])
+  // =========================================================================
+  const themeButtons = document.querySelectorAll("[data-theme-choice]");
 
-  const engineModal = document.getElementById("engineModal");
-  const closeModalBtn = document.getElementById("closeModalBtn");
-  const engineUrlInput = document.getElementById("engineUrlInput");
-  const resetEngineBtn = document.getElementById("resetEngineBtn");
-  const saveEngineBtn = document.getElementById("saveEngineBtn");
+  function applyTheme(choice) {
+    const valid = ["auto", "light", "dark"].includes(choice) ? choice : "auto";
+    document.documentElement.setAttribute("data-theme", valid);
+    localStorage.setItem(STORAGE_THEME_KEY, valid);
+    themeButtons.forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.themeChoice === valid);
+    });
+  }
 
-  // Guide 2-part tab logic (on guide.html)
+  applyTheme(localStorage.getItem(STORAGE_THEME_KEY) || "auto");
+  themeButtons.forEach((btn) => {
+    btn.addEventListener("click", () => applyTheme(btn.dataset.themeChoice));
+  });
+
+  // =========================================================================
+  // Guide 2-Part Tabs & Copy Code Buttons (guide.html)
+  // =========================================================================
   const guideTabBtns = document.querySelectorAll("[data-guide-tab]");
   const guidePanelBrowser = document.getElementById("guidePanelBrowser");
   const guidePanelLocal = document.getElementById("guidePanelLocal");
@@ -61,19 +75,57 @@
         setActiveGuideTab(tab);
       });
     });
-    if (window.location.hash === "#local") {
-      setActiveGuideTab("local");
-    } else {
-      setActiveGuideTab("browser");
-    }
+    document.querySelectorAll("[data-jump-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const tab = btn.dataset.jumpTab;
+        history.replaceState(null, "", `#${tab}`);
+        setActiveGuideTab(tab);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    });
+    setActiveGuideTab(window.location.hash === "#local" ? "local" : "browser");
     window.addEventListener("hashchange", () => {
       setActiveGuideTab(window.location.hash === "#local" ? "local" : "browser");
     });
   }
 
-  // Downloader DOM references (on index.html)
+  document.querySelectorAll("[data-copy-target]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const block = btn.parentElement ? btn.parentElement.querySelector(".code-block") : null;
+      if (!block) return;
+      try {
+        await navigator.clipboard.writeText(block.textContent || "");
+        const prev = btn.textContent;
+        btn.textContent = "Copied!";
+        setTimeout(() => {
+          btn.textContent = prev;
+        }, 1600);
+      } catch {
+        btn.textContent = "Copy failed";
+      }
+    });
+  });
+
+  // =========================================================================
+  // Shared Navbar & Engine Modal Elements
+  // =========================================================================
+  const engineStatusBtn = document.getElementById("engineStatusBtn");
+  const ffmpegStatusPill = document.getElementById("ffmpegStatusPill");
+  const ffmpegBanner = document.getElementById("ffmpegBanner");
+
+  const engineModal = document.getElementById("engineModal");
+  const closeModalBtn = document.getElementById("closeModalBtn");
+  const engineUrlInput = document.getElementById("engineUrlInput");
+  const resetEngineBtn = document.getElementById("resetEngineBtn");
+  const saveEngineBtn = document.getElementById("saveEngineBtn");
+
+  // Downloader DOM Elements
   const fetchForm = document.getElementById("fetchForm");
+  const inputModeBtns = document.querySelectorAll("[data-input-mode]");
+  const inputModeHint = document.getElementById("inputModeHint");
+  const singleInputWrap = document.getElementById("singleInputWrap");
   const urlInput = document.getElementById("urlInput");
+  const batchInput = document.getElementById("batchInput");
   const clearBtn = document.getElementById("clearBtn");
   const pasteBtn = document.getElementById("pasteBtn");
   const fetchBtn = document.getElementById("fetchBtn");
@@ -85,6 +137,16 @@
   const searchHeading = document.getElementById("searchHeading");
   const searchGrid = document.getElementById("searchGrid");
   const closeSearchBtn = document.getElementById("closeSearchBtn");
+
+  const batchSection = document.getElementById("batchSection");
+  const batchTitle = document.getElementById("batchTitle");
+  const batchSubtitle = document.getElementById("batchSubtitle");
+  const batchList = document.getElementById("batchList");
+  const batchSelectAllBtn = document.getElementById("batchSelectAllBtn");
+  const batchSelectNoneBtn = document.getElementById("batchSelectNoneBtn");
+  const closeBatchBtn = document.getElementById("closeBatchBtn");
+  const batchPresetSelect = document.getElementById("batchPresetSelect");
+  const startBatchBtn = document.getElementById("startBatchBtn");
 
   const previewSection = document.getElementById("previewSection");
   const mediaThumb = document.getElementById("mediaThumb");
@@ -103,17 +165,33 @@
   const browserOpenSourceBtn = document.getElementById("browserOpenSourceBtn");
   const browserEngineNote = document.getElementById("browserEngineNote");
 
-  const segButtons = document.querySelectorAll(".seg-btn");
+  const profileChips = document.querySelectorAll("[data-profile]");
+  const modeButtons = document.querySelectorAll("[data-mode]");
   const containerWrap = document.getElementById("containerWrap");
   const containerSelect = document.getElementById("containerSelect");
   const qualityHeading = document.getElementById("qualityHeading");
   const qualityGrid = document.getElementById("qualityGrid");
+  const trimStartInput = document.getElementById("trimStartInput");
+  const trimEndInput = document.getElementById("trimEndInput");
+  const embedTagsCheck = document.getElementById("embedTagsCheck");
+  const embedSubWrap = document.getElementById("embedSubWrap");
+  const embedSubCheck = document.getElementById("embedSubCheck");
+  const subtitlesRow = document.getElementById("subtitlesRow");
+  const subtitleLangSelect = document.getElementById("subtitleLangSelect");
+  const subtitleFmtSelect = document.getElementById("subtitleFmtSelect");
+  const downloadSubBtn = document.getElementById("downloadSubBtn");
   const downloadBtn = document.getElementById("downloadBtn");
   const downloadBtnLabel = document.getElementById("downloadBtnLabel");
 
   const queueSection = document.getElementById("queueSection");
   const tasksList = document.getElementById("tasksList");
+  const exportZipBtn = document.getElementById("exportZipBtn");
   const clearFinishedBtn = document.getElementById("clearFinishedBtn");
+
+  const historySection = document.getElementById("historySection");
+  const historyGrid = document.getElementById("historyGrid");
+  const clearHistoryBtn = document.getElementById("clearHistoryBtn");
+
   const toastContainer = document.getElementById("toastContainer");
 
   function apiUrl(path) {
@@ -204,9 +282,7 @@
   // Modal controls
   if (engineStatusBtn && engineModal) {
     engineStatusBtn.addEventListener("click", () => {
-      if (engineUrlInput) {
-        engineUrlInput.value = localStorage.getItem(STORAGE_ENGINE_KEY) || "";
-      }
+      if (engineUrlInput) engineUrlInput.value = localStorage.getItem(STORAGE_ENGINE_KEY) || "";
       engineModal.classList.remove("hidden");
     });
   }
@@ -251,9 +327,98 @@
     return;
   }
 
+  // =========================================================================
+  // Persistent Download History (localStorage)
+  // =========================================================================
+  function loadHistory() {
+    try {
+      const raw = localStorage.getItem(STORAGE_HISTORY_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveHistoryItem(entry) {
+    const list = loadHistory().filter((item) => item.url !== entry.url);
+    list.unshift({ ...entry, savedAt: Date.now() });
+    localStorage.setItem(STORAGE_HISTORY_KEY, JSON.stringify(list.slice(0, 24)));
+    renderHistory();
+  }
+
+  function renderHistory() {
+    if (!historySection || !historyGrid) return;
+    const list = loadHistory();
+    historySection.classList.toggle("hidden", list.length === 0);
+    historyGrid.innerHTML = "";
+    list.forEach((item) => {
+      const card = document.createElement("div");
+      card.className = "history-card";
+      card.innerHTML = `
+        <img src="${escapeHtml(item.thumbnail || "/favicon.svg")}" alt="" class="history-thumb" loading="lazy" />
+        <div class="history-meta">
+          <div class="history-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div>
+          <div class="history-sub">${escapeHtml(item.platform || "Web")} • ${escapeHtml(item.label || "Saved")}</div>
+        </div>
+        <button type="button" class="ghost-btn small-btn" data-history-url="${escapeHtml(item.url)}">Load</button>
+      `;
+      historyGrid.appendChild(card);
+    });
+  }
+
+  if (historyGrid) {
+    historyGrid.addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-history-url]");
+      if (!btn) return;
+      const targetUrl = btn.dataset.historyUrl;
+      setInputMode("single");
+      urlInput.value = targetUrl;
+      updateClearButton();
+      inspectUrl(targetUrl);
+    });
+  }
+
+  if (clearHistoryBtn) {
+    clearHistoryBtn.addEventListener("click", () => {
+      localStorage.removeItem(STORAGE_HISTORY_KEY);
+      renderHistory();
+      showToast("History cleared", "info");
+    });
+  }
+
+  // =========================================================================
+  // Input Mode Switching (Single Link / Search vs Playlist / Batch Links)
+  // =========================================================================
+  function setInputMode(nextMode) {
+    state.inputMode = nextMode === "batch" ? "batch" : "single";
+    const isBatch = state.inputMode === "batch";
+    singleInputWrap.classList.toggle("hidden", isBatch);
+    batchInput.classList.toggle("hidden", !isBatch);
+    fetchBtnLabel.textContent = isBatch ? "Load Batch" : "Fetch Media";
+    inputModeHint.textContent = isBatch
+      ? "Paste a playlist URL or multiple links (one per line)"
+      : "Paste a link or enter keywords to search YouTube";
+    inputModeBtns.forEach((b) => {
+      const active = b.dataset.inputMode === state.inputMode;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    showFetchError("");
+  }
+
+  inputModeBtns.forEach((btn) => {
+    btn.addEventListener("click", () => setInputMode(btn.dataset.inputMode));
+  });
+
   function setFetchLoading(isLoading) {
     fetchBtn.disabled = isLoading;
-    if (fetchBtnLabel) fetchBtnLabel.textContent = isLoading ? "Fetching..." : "Fetch Media";
+    if (fetchBtnLabel) {
+      fetchBtnLabel.textContent = isLoading
+        ? "Loading..."
+        : state.inputMode === "batch"
+        ? "Load Batch"
+        : "Fetch Media";
+    }
     if (fetchSpinner) fetchSpinner.classList.toggle("hidden", !isLoading);
   }
 
@@ -271,12 +436,14 @@
     clearBtn.classList.toggle("hidden", urlInput.value.trim().length === 0);
   }
 
+  // =========================================================================
+  // Search & Batch/Playlist Rendering
+  // =========================================================================
   function renderSearchResults(query, results) {
     searchHeading.textContent = `YouTube Results for “${query}”`;
     searchGrid.innerHTML = "";
-
     if (!results || results.length === 0) {
-      searchGrid.innerHTML = `<p style="color: var(--text-secondary); font-size: 0.9rem;">No matching videos found. Try another query or paste a direct URL.</p>`;
+      searchGrid.innerHTML = `<p style="color: var(--text-secondary); font-size: 0.9rem;">No matching videos found.</p>`;
       searchSection.classList.remove("hidden");
       return;
     }
@@ -303,10 +470,127 @@
       });
       searchGrid.appendChild(card);
     });
-
     searchSection.classList.remove("hidden");
     searchSection.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
+
+  function renderBatchPicker(title, subtitle, items) {
+    state.batchItems = items;
+    batchTitle.textContent = title || "Batch / Playlist Queue";
+    batchSubtitle.textContent = subtitle || `${items.length} item(s) ready`;
+    batchList.innerHTML = "";
+
+    items.forEach((item, idx) => {
+      const row = document.createElement("label");
+      row.className = "batch-row";
+      row.innerHTML = `
+        <input type="checkbox" checked data-batch-idx="${idx}" />
+        <div class="batch-row-info">
+          <div class="batch-row-title">${escapeHtml(item.title || item.url)}</div>
+          <div class="batch-row-sub">${escapeHtml(item.uploader || "Link")}${item.duration_human ? " • " + escapeHtml(item.duration_human) : ""}</div>
+        </div>
+      `;
+      batchList.appendChild(row);
+    });
+
+    batchSection.classList.remove("hidden");
+    batchSection.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  if (batchSelectAllBtn) {
+    batchSelectAllBtn.addEventListener("click", () => {
+      batchList.querySelectorAll("input[type='checkbox']").forEach((cb) => {
+        cb.checked = true;
+      });
+    });
+  }
+  if (batchSelectNoneBtn) {
+    batchSelectNoneBtn.addEventListener("click", () => {
+      batchList.querySelectorAll("input[type='checkbox']").forEach((cb) => {
+        cb.checked = false;
+      });
+    });
+  }
+  if (closeBatchBtn) {
+    closeBatchBtn.addEventListener("click", () => batchSection.classList.add("hidden"));
+  }
+  if (startBatchBtn) {
+    startBatchBtn.addEventListener("click", async () => {
+      const selected = [];
+      batchList.querySelectorAll("input[type='checkbox']:checked").forEach((cb) => {
+        const idx = Number(cb.dataset.batchIdx);
+        if (state.batchItems[idx]) {
+          selected.push({
+            url: state.batchItems[idx].url,
+            title: state.batchItems[idx].title,
+          });
+        }
+      });
+      if (selected.length === 0) {
+        showToast("Select at least one item.", "error");
+        return;
+      }
+      const [mode, quality, container] = (batchPresetSelect.value || "video|best|mp4").split("|");
+      startBatchBtn.disabled = true;
+      try {
+        const res = await apiRequest(apiUrl("/api/batch"), {
+          method: "POST",
+          body: JSON.stringify({ items: selected, mode, quality, container }),
+        });
+        (res.tasks || []).forEach((t) => upsertTask(t));
+        ensurePolling();
+        batchSection.classList.add("hidden");
+        showToast(`Queued ${selected.length} download(s)!`, "success");
+      } catch (err) {
+        showToast(err.message || "Batch queue failed.", "error");
+      } finally {
+        startBatchBtn.disabled = false;
+      }
+    });
+  }
+
+  // =========================================================================
+  // Preview, Profiles, Subtitles & Options
+  // =========================================================================
+  function setMode(nextMode) {
+    state.mode = nextMode === "audio" ? "audio" : "video";
+    modeButtons.forEach((b) => {
+      const active = b.dataset.mode === state.mode;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    renderQualityOptions();
+  }
+
+  function applyQuickProfile(profileName) {
+    profileChips.forEach((c) => c.classList.toggle("active", c.dataset.profile === profileName));
+    if (profileName === "mobile-1080") {
+      containerSelect.value = "mp4";
+      state.selectedQuality = "1080";
+      setMode("video");
+    } else if (profileName === "podcast-mp3") {
+      state.selectedQuality = "mp3-192";
+      embedTagsCheck.checked = true;
+      setMode("audio");
+    } else if (profileName === "studio-mp3") {
+      state.selectedQuality = "mp3-320";
+      embedTagsCheck.checked = true;
+      setMode("audio");
+    } else if (profileName === "gif-clip") {
+      containerSelect.value = "gif";
+      state.selectedQuality = "480";
+      if (!trimStartInput.value.trim() && !trimEndInput.value.trim()) {
+        trimStartInput.value = "00:00";
+        trimEndInput.value = "00:06";
+      }
+      setMode("video");
+      showToast("GIF Clip selected (default 00:00 to 00:06 — adjust trim times if desired)", "info");
+    }
+  }
+
+  profileChips.forEach((chip) => {
+    chip.addEventListener("click", () => applyQuickProfile(chip.dataset.profile));
+  });
 
   function renderEnginePreview(info) {
     state.mediaInfo = info;
@@ -331,6 +615,28 @@
     } else {
       mediaThumb.classList.add("hidden");
       thumbFallback.classList.remove("hidden");
+    }
+
+    // Reset trim inputs cleanly for new media
+    trimStartInput.value = "";
+    trimEndInput.value = "";
+
+    // Subtitles dropdown
+    const subs = info.subtitles || [];
+    if (subs.length > 0) {
+      subtitleLangSelect.innerHTML = "";
+      subs.forEach((s) => {
+        const opt = document.createElement("option");
+        opt.value = s.code;
+        opt.textContent = `${s.name} (${s.code})${s.auto ? " [Auto]" : ""}`;
+        subtitleLangSelect.appendChild(opt);
+      });
+      subtitlesRow.classList.remove("hidden");
+      embedSubWrap.classList.toggle("hidden", !state.ffmpegAvailable);
+    } else {
+      subtitlesRow.classList.add("hidden");
+      embedSubWrap.classList.add("hidden");
+      embedSubCheck.checked = false;
     }
 
     renderQualityOptions();
@@ -380,6 +686,14 @@
     browserOpenSourceBtn.href = info.webpage_url || "#";
     browserEngineNote.classList.toggle("hidden", !info.requires_local_engine);
 
+    saveHistoryItem({
+      url: info.webpage_url,
+      title: info.title,
+      platform: info.platform,
+      thumbnail: info.thumbnail,
+      label: info.direct_media_url ? "Direct Media" : "Browser Preview",
+    });
+
     previewSection.classList.remove("hidden");
     previewSection.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
@@ -392,7 +706,11 @@
 
     containerWrap.classList.toggle("hidden", !isVideo || !state.ffmpegAvailable);
     qualityHeading.textContent = isVideo ? "Select Video Quality" : "Select Audio Format";
-    downloadBtnLabel.textContent = isVideo ? "Download Video" : "Download Audio";
+    downloadBtnLabel.textContent = isVideo
+      ? containerSelect.value === "gif"
+        ? "Create Animated GIF"
+        : "Download Video"
+      : "Download Audio";
 
     const validIds = options.filter((o) => o.available).map((o) => o.id);
     if (!validIds.includes(state.selectedQuality)) {
@@ -433,6 +751,13 @@
     downloadBtn.disabled = validIds.length === 0;
   }
 
+  containerSelect.addEventListener("change", () => {
+    renderQualityOptions();
+  });
+
+  // =========================================================================
+  // API Actions
+  // =========================================================================
   async function inspectUrl(url) {
     showFetchError("");
     setFetchLoading(true);
@@ -461,7 +786,7 @@
 
   async function searchQuery(query) {
     if (!state.engineOnline) {
-      showFetchError("Keyword search requires the Local Setup engine. In Browser Mode, please paste a direct URL.");
+      showFetchError("Keyword search requires the Local / Cloud engine. In Browser Mode, paste a direct URL.");
       return;
     }
     showFetchError("");
@@ -479,8 +804,60 @@
     }
   }
 
+  async function handleBatchSubmit() {
+    if (!state.engineOnline) {
+      showFetchError("Playlist & batch downloads require the Local / Cloud engine.");
+      return;
+    }
+    const lines = batchInput.value
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => looksLikeUrl(l));
+
+    if (lines.length === 0) {
+      showFetchError("Paste a playlist URL or at least one valid http(s):// link.");
+      return;
+    }
+
+    showFetchError("");
+    setFetchLoading(true);
+    try {
+      if (lines.length === 1) {
+        const playlist = await apiRequest(apiUrl("/api/playlist"), {
+          method: "POST",
+          body: JSON.stringify({ url: lines[0], limit: 25 }),
+        });
+        renderBatchPicker(
+          playlist.title,
+          `${playlist.uploader} • ${playlist.count} item(s)`,
+          playlist.entries || []
+        );
+      } else {
+        renderBatchPicker(
+          "Custom Batch Links",
+          `${lines.length} link(s) pasted`,
+          lines.slice(0, 25).map((u, i) => ({
+            index: i + 1,
+            title: u,
+            uploader: "Custom URL",
+            url: u,
+          }))
+        );
+      }
+    } catch (err) {
+      showFetchError(err.message || "Could not load playlist or batch links.");
+    } finally {
+      setFetchLoading(false);
+    }
+  }
+
   async function handleFetchSubmit(event) {
     event.preventDefault();
+    if (state.inputMode === "batch") {
+      await handleBatchSubmit();
+      return;
+    }
+
     const raw = urlInput.value.trim();
     if (!raw) {
       showFetchError("Please paste a valid media link first.");
@@ -520,16 +897,54 @@
           quality: state.selectedQuality,
           container,
           title: state.mediaInfo.title,
+          trim_start: trimStartInput.value.trim() || null,
+          trim_end: trimEndInput.value.trim() || null,
+          embed_metadata: embedTagsCheck.checked,
+          embed_thumbnail: embedTagsCheck.checked,
+          embed_subtitles: isVideo && embedSubCheck.checked,
+          subtitle_lang: subtitleLangSelect.value || "en",
         }),
       });
       upsertTask(task);
       ensurePolling();
+      saveHistoryItem({
+        url,
+        title: state.mediaInfo.title,
+        platform: state.mediaInfo.platform,
+        thumbnail: state.mediaInfo.thumbnail,
+        label: `${state.mode.toUpperCase()} • ${container.toUpperCase()}`,
+      });
       showToast("Download started!", "info");
     } catch (err) {
       showToast(err.message || "Failed to start download.", "error");
     } finally {
       downloadBtn.disabled = false;
     }
+  }
+
+  if (downloadSubBtn) {
+    downloadSubBtn.addEventListener("click", async () => {
+      if (!state.mediaInfo || !state.engineOnline) return;
+      const url = state.mediaInfo.webpage_url || urlInput.value.trim();
+      try {
+        const task = await apiRequest(apiUrl("/api/download"), {
+          method: "POST",
+          body: JSON.stringify({
+            url,
+            mode: "subtitle",
+            quality: "best",
+            container: subtitleFmtSelect.value || "srt",
+            title: `${state.mediaInfo.title} (Subtitles)`,
+            subtitle_lang: subtitleLangSelect.value || "en",
+          }),
+        });
+        upsertTask(task);
+        ensurePolling();
+        showToast("Downloading captions...", "info");
+      } catch (err) {
+        showToast(err.message || "Failed to download captions.", "error");
+      }
+    });
   }
 
   function triggerBrowserSave(downloadPath, filename) {
@@ -562,8 +977,12 @@
     const items = Array.from(state.tasks.values()).sort((a, b) => b.created_at - a.created_at);
     queueSection.classList.toggle("hidden", items.length === 0);
 
+    const completedTasks = items.filter((t) => t.status === "completed");
     const hasFinished = items.some((t) => ["completed", "error", "cancelled"].includes(t.status));
     clearFinishedBtn.classList.toggle("hidden", !hasFinished);
+    if (exportZipBtn) {
+      exportZipBtn.classList.toggle("hidden", completedTasks.length < 2);
+    }
 
     tasksList.innerHTML = "";
     items.forEach((task) => {
@@ -574,7 +993,7 @@
       const isComplete = task.status === "completed";
       const isError = task.status === "error" || task.status === "cancelled";
 
-      const modeLabel = task.mode === "audio" ? "Audio" : "Video";
+      const modeLabel = task.mode === "audio" ? "Audio" : task.mode === "subtitle" ? "Captions" : "Video";
       const qualityLabel = task.quality === "best" ? "Best" : task.quality;
       const pct = Math.min(100, Math.max(0, Number(task.progress || 0))).toFixed(1);
 
@@ -592,6 +1011,10 @@
         : "--";
 
       const resolvedFileUrl = task.download_url ? apiUrl(task.download_url) : "";
+      const trimBadge =
+        task.trim_start !== null || task.trim_end !== null
+          ? `<span class="task-pill">Trimmed</span>`
+          : "";
 
       el.innerHTML = `
         <div class="task-top">
@@ -599,6 +1022,7 @@
             <div class="task-title" title="${escapeHtml(task.title)}">${escapeHtml(task.title)}</div>
             <div class="task-sub">
               <span class="task-pill">${escapeHtml(modeLabel)} • ${escapeHtml(qualityLabel)} • ${escapeHtml(task.container)}</span>
+              ${trimBadge}
               <span class="task-pill task-status-${escapeHtml(task.status)}">${escapeHtml(task.status)}</span>
               <span>${escapeHtml(task.stage || "")}</span>
             </div>
@@ -628,6 +1052,41 @@
         ${task.error ? `<div class="task-error-msg">${escapeHtml(task.error)}</div>` : ""}
       `;
       tasksList.appendChild(el);
+    });
+  }
+
+  if (exportZipBtn) {
+    exportZipBtn.addEventListener("click", async () => {
+      const ids = Array.from(state.tasks.values())
+        .filter((t) => t.status === "completed")
+        .map((t) => t.task_id);
+      if (ids.length === 0) return;
+
+      exportZipBtn.disabled = true;
+      exportZipBtn.textContent = "Building ZIP...";
+      try {
+        const res = await fetch(apiUrl("/api/batch-zip"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ task_ids: ids }),
+        });
+        if (!res.ok) throw new Error("ZIP export failed");
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = "AteXGrab-Batch.zip";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 3000);
+        showToast("ZIP archive ready!", "success");
+      } catch (err) {
+        showToast(err.message || "Could not export ZIP.", "error");
+      } finally {
+        exportZipBtn.disabled = false;
+        exportZipBtn.textContent = "Download Completed ZIP";
+      }
     });
   }
 
@@ -724,18 +1183,8 @@
   fetchForm.addEventListener("submit", handleFetchSubmit);
   downloadBtn.addEventListener("click", handleStartDownload);
 
-  segButtons.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const mode = btn.dataset.mode;
-      if (mode === state.mode) return;
-      state.mode = mode;
-      segButtons.forEach((b) => {
-        const active = b.dataset.mode === mode;
-        b.classList.toggle("active", active);
-        b.setAttribute("aria-selected", active ? "true" : "false");
-      });
-      renderQualityOptions();
-    });
+  modeButtons.forEach((btn) => {
+    btn.addEventListener("click", () => setMode(btn.dataset.mode));
   });
 
   tasksList.addEventListener("click", async (event) => {
@@ -780,6 +1229,7 @@
     renderTasks();
   });
 
+  renderHistory();
   (async () => {
     await checkSystemHealth();
     await restoreExistingTasks();

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Literal, Optional
 from urllib.parse import quote
 
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -28,10 +28,9 @@ DOWNLOADS_DIR = BASE_DIR / "downloads"
 app = FastAPI(
     title="AteXGrab",
     description="Universal Video & Audio Link Downloader powered by yt-dlp and FFmpeg",
-    version="1.1.0",
+    version="1.2.0",
 )
 
-# Allow published Netlify / GitHub Pages frontends and future Chrome extension to talk to local AteXGrab
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -41,7 +40,6 @@ app.add_middleware(
     allow_private_network=True,
     expose_headers=["Content-Disposition"],
 )
-
 
 downloader = MediaDownloader(downloads_dir=DOWNLOADS_DIR)
 
@@ -55,12 +53,41 @@ class SearchRequest(BaseModel):
     limit: int = Field(6, ge=1, le=10)
 
 
+class PlaylistRequest(BaseModel):
+    url: str = Field(..., min_length=1, description="Playlist or multi-item URL")
+    limit: int = Field(25, ge=1, le=50)
+
+
 class DownloadRequest(BaseModel):
     url: str = Field(..., min_length=1, description="Media page URL")
-    mode: Literal["video", "audio"] = "video"
+    mode: Literal["video", "audio", "subtitle"] = "video"
     quality: str = "best"
     container: str = "mp4"
     title: Optional[str] = None
+    trim_start: Optional[str] = None
+    trim_end: Optional[str] = None
+    embed_metadata: bool = True
+    embed_thumbnail: bool = True
+    embed_subtitles: bool = False
+    subtitle_lang: str = "en"
+
+
+class BatchItem(BaseModel):
+    url: str
+    title: Optional[str] = None
+
+
+class BatchDownloadRequest(BaseModel):
+    items: list[BatchItem] = Field(..., min_length=1, max_length=25)
+    mode: Literal["video", "audio"] = "video"
+    quality: str = "best"
+    container: str = "mp4"
+    embed_metadata: bool = True
+    embed_thumbnail: bool = True
+
+
+class BatchZipRequest(BaseModel):
+    task_ids: list[str] = Field(..., min_length=1, max_length=50)
 
 
 def _ascii_fallback_filename(filename: str) -> str:
@@ -68,6 +95,22 @@ def _ascii_fallback_filename(filename: str) -> str:
     cleaned = re.sub(r"[^\x20-\x7e]", "_", filename)
     cleaned = cleaned.replace('"', "'").replace("\\", "_")
     return cleaned or "download"
+
+
+def _file_download_response(filepath: Path, filename: str) -> FileResponse:
+    """Build a FileResponse with UTF-8 RFC 5987 Content-Disposition headers."""
+    media_type, _ = mimetypes.guess_type(str(filepath))
+    fallback = _ascii_fallback_filename(filename)
+    encoded = quote(filename, safe="")
+    headers = {
+        "Content-Disposition": f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{encoded}",
+        "Cache-Control": "no-store",
+    }
+    return FileResponse(
+        path=str(filepath),
+        media_type=media_type or "application/octet-stream",
+        headers=headers,
+    )
 
 
 @app.get("/favicon.ico", include_in_schema=False)
@@ -90,7 +133,7 @@ async def health_check() -> dict:
 
 @app.post("/api/info")
 async def fetch_media_info(payload: InfoRequest) -> dict:
-    """Inspect a URL using yt-dlp and return metadata and available formats."""
+    """Inspect a URL using yt-dlp and return metadata, formats, and subtitle languages."""
     try:
         return await asyncio.to_thread(downloader.extract_info, payload.url)
     except InvalidURLError as exc:
@@ -115,9 +158,22 @@ async def search_media_items(payload: SearchRequest) -> dict:
         raise HTTPException(status_code=500, detail=f"Search error: {exc}") from exc
 
 
+@app.post("/api/playlist")
+async def inspect_playlist(payload: PlaylistRequest) -> dict:
+    """Extract entries from a playlist URL for batch selection."""
+    try:
+        return await asyncio.to_thread(downloader.extract_playlist, payload.url, payload.limit)
+    except InvalidURLError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Playlist error: {exc}") from exc
+
+
 @app.post("/api/download")
 async def start_media_download(payload: DownloadRequest) -> dict:
-    """Queue a new download task and return its initial status and task_id."""
+    """Queue a new download task (video, audio, GIF, trimmed clip, or standalone subtitles)."""
     try:
         task = downloader.start_download(
             raw_url=payload.url,
@@ -125,12 +181,48 @@ async def start_media_download(payload: DownloadRequest) -> dict:
             quality=payload.quality,
             container=payload.container,
             title_hint=payload.title,
+            trim_start=payload.trim_start,
+            trim_end=payload.trim_end,
+            embed_metadata=payload.embed_metadata,
+            embed_thumbnail=payload.embed_thumbnail,
+            embed_subtitles=payload.embed_subtitles,
+            subtitle_lang=payload.subtitle_lang,
         )
         return task.to_dict()
     except InvalidURLError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Failed to start download: {exc}") from exc
+
+
+@app.post("/api/batch")
+async def start_batch_download(payload: BatchDownloadRequest) -> dict:
+    """Queue multiple URLs at once for batch downloading."""
+    try:
+        tasks = downloader.start_batch_downloads(
+            items=[item.model_dump() for item in payload.items],
+            mode=payload.mode,
+            quality=payload.quality,
+            container=payload.container,
+            embed_metadata=payload.embed_metadata,
+            embed_thumbnail=payload.embed_thumbnail,
+        )
+        return {"tasks": [t.to_dict() for t in tasks]}
+    except InvalidURLError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to start batch download: {exc}") from exc
+
+
+@app.post("/api/batch-zip")
+async def export_batch_zip(payload: BatchZipRequest, background_tasks: BackgroundTasks) -> FileResponse:
+    """Bundle completed batch task files into a downloadable ZIP archive."""
+    try:
+        zip_path = await asyncio.to_thread(downloader.build_batch_zip, payload.task_ids)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    background_tasks.add_task(lambda p: p.unlink(missing_ok=True), zip_path)
+    return _file_download_response(zip_path, zip_path.name)
 
 
 @app.get("/api/progress/{task_id}")
@@ -176,20 +268,7 @@ async def download_completed_file(task_id: str) -> FileResponse:
         raise HTTPException(status_code=409, detail="File is not ready for download.")
 
     filename = task.filename or task.filepath.name
-    media_type, _ = mimetypes.guess_type(str(task.filepath))
-    fallback = _ascii_fallback_filename(filename)
-    encoded = quote(filename, safe="")
-
-    headers = {
-        "Content-Disposition": f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{encoded}",
-        "Cache-Control": "no-store",
-    }
-
-    return FileResponse(
-        path=str(task.filepath),
-        media_type=media_type or "application/octet-stream",
-        headers=headers,
-    )
+    return _file_download_response(task.filepath, filename)
 
 
 if FRONTEND_DIR.is_dir():

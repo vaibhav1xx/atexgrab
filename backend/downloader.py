@@ -5,9 +5,11 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import subprocess
 import threading
 import time
 import uuid
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -15,6 +17,7 @@ from typing import Any, Optional
 from urllib.parse import urlparse
 
 import yt_dlp
+from yt_dlp.utils import download_range_func
 
 
 class DownloadCancelledError(Exception):
@@ -22,7 +25,7 @@ class DownloadCancelledError(Exception):
 
 
 class InvalidURLError(ValueError):
-    """Raised when the provided URL is invalid or uses an unsupported scheme."""
+    """Raised when the provided URL or parameter is invalid."""
 
 
 def format_duration(seconds: Optional[float | int]) -> str:
@@ -68,6 +71,29 @@ def format_eta(eta_seconds: Optional[float | int]) -> str:
     if minutes > 0:
         return f"{minutes:d}m {secs:02d}s"
     return f"{secs:d}s"
+
+
+def parse_timestamp(raw: Optional[str]) -> Optional[float]:
+    """Parse SS, MM:SS, or HH:MM:SS timestamp strings into seconds."""
+    if raw is None:
+        return None
+    text = raw.strip()
+    if not text:
+        return None
+    parts = text.split(":")
+    if len(parts) > 3:
+        raise InvalidURLError(f"Invalid timestamp '{raw}'. Use SS, MM:SS, or HH:MM:SS.")
+    try:
+        nums = [float(p) for p in parts]
+    except ValueError as exc:
+        raise InvalidURLError(f"Invalid timestamp '{raw}'. Use numbers like 00:15 or 1:30.") from exc
+    if any(n < 0 for n in nums):
+        raise InvalidURLError("Trim timestamps cannot be negative.")
+    if len(nums) == 1:
+        return nums[0]
+    if len(nums) == 2:
+        return nums[0] * 60.0 + nums[1]
+    return nums[0] * 3600.0 + nums[1] * 60.0 + nums[2]
 
 
 def sanitize_url(raw_url: str) -> str:
@@ -174,6 +200,12 @@ class DownloadTask:
     quality: str
     container: str
     title: str = "Preparing download..."
+    trim_start: Optional[float] = None
+    trim_end: Optional[float] = None
+    embed_metadata: bool = True
+    embed_thumbnail: bool = True
+    embed_subtitles: bool = False
+    subtitle_lang: str = "en"
     status: str = "queued"
     stage: str = "Queued..."
     progress: float = 0.0
@@ -198,6 +230,8 @@ class DownloadTask:
             "quality": self.quality,
             "container": self.container,
             "title": self.title,
+            "trim_start": self.trim_start,
+            "trim_end": self.trim_end,
             "status": self.status,
             "stage": self.stage,
             "progress": round(self.progress, 1),
@@ -220,7 +254,7 @@ class DownloadTask:
 
 
 class MediaDownloader:
-    """Coordinates metadata inspection and background yt-dlp downloads."""
+    """Coordinates metadata inspection, search, playlists, subtitles, and background downloads."""
 
     def __init__(self, downloads_dir: Path, max_workers: int = 3) -> None:
         self.downloads_dir = downloads_dir
@@ -285,8 +319,61 @@ class MediaDownloader:
             )
         return items
 
+    def extract_playlist(self, raw_url: str, limit: int = 25) -> dict[str, Any]:
+        """Inspect a playlist or multi-entry URL without downloading items."""
+        url = sanitize_url(raw_url)
+        safe_limit = max(1, min(int(limit), 50))
+        ydl_opts: dict[str, Any] = {
+            "quiet": True,
+            "no_warnings": True,
+            "extract_flat": "in_playlist",
+            "skip_download": True,
+            "playlistend": safe_limit,
+        }
+        try:
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                info = ydl.extract_info(url, download=False)
+        except Exception as exc:
+            raise RuntimeError(_friendly_ytdlp_error(exc)) from exc
+
+        if not info or "entries" not in info:
+            raise RuntimeError("This URL does not appear to be a multi-item playlist.")
+
+        raw_entries = [e for e in (info.get("entries") or []) if e]
+        items: list[dict[str, Any]] = []
+        for idx, entry in enumerate(raw_entries[:safe_limit], start=1):
+            vid_id = entry.get("id") or ""
+            entry_url = entry.get("url") or entry.get("webpage_url") or ""
+            if entry_url and not entry_url.startswith("http") and vid_id:
+                entry_url = f"https://www.youtube.com/watch?v={vid_id}"
+            thumbs = entry.get("thumbnails") or []
+            thumb = entry.get("thumbnail") or (thumbs[-1].get("url") if thumbs else None)
+            if not thumb and vid_id and "youtu" in (info.get("webpage_url") or url):
+                thumb = f"https://i.ytimg.com/vi/{vid_id}/mqdefault.jpg"
+            duration = entry.get("duration")
+            items.append(
+                {
+                    "index": idx,
+                    "id": vid_id,
+                    "title": entry.get("title") or f"Item #{idx}",
+                    "uploader": entry.get("uploader") or entry.get("channel") or info.get("uploader") or "Creator",
+                    "duration": duration,
+                    "duration_human": format_duration(duration) if duration else "--:--",
+                    "thumbnail": thumb,
+                    "url": entry_url or url,
+                }
+            )
+
+        return {
+            "is_playlist": True,
+            "title": info.get("title") or "Playlist",
+            "uploader": info.get("uploader") or info.get("channel") or "Playlist",
+            "count": len(items),
+            "entries": items,
+        }
+
     def extract_info(self, raw_url: str) -> dict[str, Any]:
-        """Fetch metadata and build curated Video + Audio quality choices."""
+        """Fetch metadata and build curated Video + Audio quality choices and subtitle options."""
         url = sanitize_url(raw_url)
         ffmpeg_info = find_ffmpeg()
 
@@ -323,6 +410,7 @@ class MediaDownloader:
 
         video_options = self._build_video_options(formats, ffmpeg_info["available"])
         audio_options = self._build_audio_options(formats, ffmpeg_info["available"])
+        subtitles = self._build_subtitle_options(info)
 
         thumbnails = info.get("thumbnails") or []
         thumbnail = info.get("thumbnail")
@@ -346,7 +434,37 @@ class MediaDownloader:
             "ffmpeg_available": ffmpeg_info["available"],
             "video_options": video_options,
             "audio_options": audio_options,
+            "subtitles": subtitles,
         }
+
+    def _build_subtitle_options(self, info: dict[str, Any]) -> list[dict[str, Any]]:
+        """Extract clean subtitle/caption language choices."""
+        manual = info.get("subtitles") or {}
+        auto = info.get("automatic_captions") or {}
+        priority = ["en", "hi", "es", "fr", "de", "ja", "ko", "pt", "ar", "zh-Hans", "zh"]
+
+        seen: set[str] = set()
+        results: list[dict[str, Any]] = []
+
+        def add_lang(code: str, tracks: list[dict[str, Any]], is_auto: bool) -> None:
+            if code in seen or code == "live_chat":
+                return
+            seen.add(code)
+            name = code
+            if tracks and isinstance(tracks[0], dict) and tracks[0].get("name"):
+                name = tracks[0]["name"]
+            results.append({"code": code, "name": name, "auto": is_auto})
+
+        for code in priority:
+            if code in manual:
+                add_lang(code, manual[code], False)
+        for code, tracks in manual.items():
+            add_lang(code, tracks, False)
+        for code in priority:
+            if code in auto:
+                add_lang(code, auto[code], True)
+
+        return results[:25]
 
     def _build_video_options(self, formats: list[dict[str, Any]], ffmpeg_available: bool) -> list[dict[str, Any]]:
         """Create a clean, deduplicated list of video quality presets."""
@@ -380,18 +498,8 @@ class MediaDownloader:
         )
 
         options: list[dict[str, Any]] = []
-
-        # Top "Best Available" preset
-        top_progressive = max(
-            progressive,
-            key=lambda f: (f.get("height") or 0, f.get("tbr") or 0),
-            default=None,
-        )
-        top_video = max(
-            video_only,
-            key=lambda f: (f.get("height") or 0, f.get("tbr") or 0),
-            default=None,
-        )
+        top_progressive = max(progressive, key=lambda f: (f.get("height") or 0, f.get("tbr") or 0), default=None)
+        top_video = max(video_only, key=lambda f: (f.get("height") or 0, f.get("tbr") or 0), default=None)
         best_height = max(
             (top_video.get("height") or 0) if top_video else 0,
             (top_progressive.get("height") or 0) if top_progressive else 0,
@@ -416,11 +524,10 @@ class MediaDownloader:
                 "size_human": f"~{format_bytes(best_size_est)}" if best_size_est else "Auto size",
                 "requires_ffmpeg": bool(top_video and not top_progressive) if not ffmpeg_available else False,
                 "available": True,
-                "note": "Highest resolution + best audio" if ffmpeg_available else "Best single-file stream (no FFmpeg merge)",
+                "note": "Highest resolution + best audio" if ffmpeg_available else "Best single-file stream",
             }
         )
 
-        # Specific height presets
         quality_labels = {
             2160: "4K UHD",
             1440: "2K QHD",
@@ -435,9 +542,7 @@ class MediaDownloader:
         for h in heights:
             prog_at_h = [f for f in progressive if int(f.get("height") or 0) == h]
             vid_at_h = [f for f in video_only if int(f.get("height") or 0) == h]
-
             best_prog = max(prog_at_h, key=lambda f: (f.get("fps") or 0, f.get("tbr") or 0), default=None)
-            # Prefer H.264 if available at this height for compatibility when picking representative stream
             best_vid = max(
                 vid_at_h,
                 key=lambda f: (
@@ -454,7 +559,6 @@ class MediaDownloader:
 
             requires_ffmpeg = best_prog is None
             available = ffmpeg_available or (best_prog is not None)
-
             est_size = _estimate_size(chosen)
             if chosen is best_vid and est_size and best_audio_size:
                 est_size += best_audio_size
@@ -478,7 +582,7 @@ class MediaDownloader:
                     "requires_ffmpeg": requires_ffmpeg,
                     "available": available,
                     "note": (
-                        "Requires FFmpeg to merge video + audio"
+                        "Requires FFmpeg to merge"
                         if (requires_ffmpeg and not ffmpeg_available)
                         else ("Single file" if best_prog and not ffmpeg_available else "Video + Audio merged")
                     ),
@@ -519,7 +623,7 @@ class MediaDownloader:
                 "audio_format": "mp3",
                 "bitrate": "192",
                 "label": "MP3 — 192 kbps",
-                "badge": "Balanced",
+                "badge": "Podcast / Balanced",
                 "codec": "MP3",
                 "size_human": "Converted via FFmpeg",
                 "requires_ffmpeg": True,
@@ -536,7 +640,7 @@ class MediaDownloader:
                 "size_human": "Converted via FFmpeg",
                 "requires_ffmpeg": True,
                 "available": ffmpeg_available,
-                "note": "Clean AAC container" if ffmpeg_available else "Requires FFmpeg",
+                "note": "Clean AAC with cover art" if ffmpeg_available else "Requires FFmpeg",
             },
             {
                 "id": "wav-lossless",
@@ -571,11 +675,22 @@ class MediaDownloader:
         quality: str = "best",
         container: str = "mp4",
         title_hint: Optional[str] = None,
+        trim_start: Optional[str] = None,
+        trim_end: Optional[str] = None,
+        embed_metadata: bool = True,
+        embed_thumbnail: bool = True,
+        embed_subtitles: bool = False,
+        subtitle_lang: str = "en",
     ) -> DownloadTask:
         """Queue a background yt-dlp download job and return the task object."""
         url = sanitize_url(raw_url)
-        normalized_mode = "audio" if mode == "audio" else "video"
-        normalized_container = container.lower() if container else ("mp3" if normalized_mode == "audio" else "mp4")
+        normalized_mode = "audio" if mode == "audio" else ("subtitle" if mode == "subtitle" else "video")
+        normalized_container = (container or ("mp3" if normalized_mode == "audio" else "mp4")).lower()
+
+        start_sec = parse_timestamp(trim_start)
+        end_sec = parse_timestamp(trim_end)
+        if start_sec is not None and end_sec is not None and end_sec <= start_sec:
+            raise InvalidURLError("Trim end time must be greater than start time.")
 
         task_id = uuid.uuid4().hex[:12]
         task = DownloadTask(
@@ -585,12 +700,75 @@ class MediaDownloader:
             quality=quality or "best",
             container=normalized_container,
             title=title_hint or "Fetching media info...",
+            trim_start=start_sec,
+            trim_end=end_sec,
+            embed_metadata=embed_metadata,
+            embed_thumbnail=embed_thumbnail,
+            embed_subtitles=embed_subtitles,
+            subtitle_lang=(subtitle_lang or "en").strip(),
         )
         with self._lock:
             self._tasks[task_id] = task
 
         self._executor.submit(self._run_download, task)
         return task
+
+    def start_batch_downloads(
+        self,
+        items: list[dict[str, str]],
+        mode: str = "video",
+        quality: str = "best",
+        container: str = "mp4",
+        embed_metadata: bool = True,
+        embed_thumbnail: bool = True,
+    ) -> list[DownloadTask]:
+        """Queue up to 25 downloads in one batch."""
+        if not items:
+            raise InvalidURLError("No items selected for batch download.")
+        created: list[DownloadTask] = []
+        for item in items[:25]:
+            url = item.get("url") or ""
+            title = item.get("title")
+            task = self.start_download(
+                raw_url=url,
+                mode=mode,
+                quality=quality,
+                container=container,
+                title_hint=title,
+                embed_metadata=embed_metadata,
+                embed_thumbnail=embed_thumbnail,
+            )
+            created.append(task)
+        return created
+
+    def build_batch_zip(self, task_ids: list[str]) -> Path:
+        """Package completed download files into a temporary ZIP archive."""
+        completed_files: list[Path] = []
+        with self._lock:
+            for tid in task_ids:
+                t = self._tasks.get(tid.strip())
+                if t and t.status == "completed" and t.filepath and t.filepath.is_file():
+                    completed_files.append(t.filepath)
+
+        if not completed_files:
+            raise RuntimeError("No completed files found for the selected tasks.")
+
+        zip_dir = self.downloads_dir / "_zips"
+        zip_dir.mkdir(parents=True, exist_ok=True)
+        zip_path = zip_dir / f"AteXGrab-Batch-{uuid.uuid4().hex[:8]}.zip"
+
+        seen_names: dict[str, int] = {}
+        with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_STORED) as zf:
+            for fp in completed_files:
+                arcname = fp.name
+                if arcname in seen_names:
+                    seen_names[arcname] += 1
+                    arcname = f"{fp.stem}_{seen_names[arcname]}{fp.suffix}"
+                else:
+                    seen_names[arcname] = 0
+                zf.write(fp, arcname=arcname)
+
+        return zip_path
 
     def get_task(self, task_id: str) -> Optional[DownloadTask]:
         """Fetch a task by ID."""
@@ -631,11 +809,10 @@ class MediaDownloader:
         return True
 
     def _run_download(self, task: DownloadTask) -> None:
-        """Worker thread executing yt-dlp download and updating progress hooks."""
+        """Worker thread executing yt-dlp download, optional GIF conversion, and hooks."""
         task_dir = self.downloads_dir / task.task_id
         task_dir.mkdir(parents=True, exist_ok=True)
         ffmpeg_info = find_ffmpeg()
-        ffmpeg_available = ffmpeg_info["available"]
         recorded_final_path: Optional[Path] = None
 
         def progress_hook(d: dict[str, Any]) -> None:
@@ -654,7 +831,6 @@ class MediaDownloader:
                     task.total_bytes = int(total) if total else None
                     task.speed_bps = d.get("speed")
                     task.eta_seconds = d.get("eta")
-
                     if total and total > 0:
                         task.progress = min(99.5, (downloaded / float(total)) * 100.0)
                     info_dict = d.get("info_dict") or {}
@@ -679,13 +855,12 @@ class MediaDownloader:
             nonlocal recorded_final_path
             if task.cancel_event.is_set():
                 raise DownloadCancelledError("Download cancelled by user.")
-
             status = d.get("status")
             with self._lock:
                 task.updated_at = time.time()
                 if status in {"started", "processing"}:
                     task.status = "processing"
-                    task.stage = "Merging / converting with FFmpeg..."
+                    task.stage = "Processing with FFmpeg (muxing / tags)..."
                 elif status == "finished":
                     fp = (d.get("info_dict") or {}).get("filepath")
                     if fp:
@@ -716,9 +891,36 @@ class MediaDownloader:
             if task.cancel_event.is_set():
                 raise DownloadCancelledError("Download cancelled by user.")
 
-            final_file = self._resolve_output_file(task_dir, recorded_final_path)
+            final_file = self._resolve_output_file(task_dir, recorded_final_path, task.mode)
             if not final_file or not final_file.is_file():
                 raise RuntimeError("Download finished, but no output file was produced.")
+
+            # Convert to animated GIF if requested
+            if task.mode == "video" and task.container == "gif":
+                if not ffmpeg_info["ffmpeg_path"]:
+                    raise RuntimeError("FFmpeg is required to create animated GIF clips.")
+                with self._lock:
+                    task.status = "processing"
+                    task.stage = "Rendering optimized GIF with FFmpeg..."
+                    task.updated_at = time.time()
+                gif_path = final_file.with_suffix(".gif")
+                cmd = [
+                    ffmpeg_info["ffmpeg_path"],
+                    "-y",
+                    "-i",
+                    str(final_file),
+                    "-vf",
+                    "fps=12,scale=480:-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse",
+                    str(gif_path),
+                ]
+                proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+                if proc.returncode != 0 or not gif_path.is_file():
+                    raise RuntimeError("FFmpeg failed to convert clip to GIF.")
+                try:
+                    final_file.unlink()
+                except OSError:
+                    pass
+                final_file = gif_path
 
             with self._lock:
                 task.status = "completed"
@@ -758,7 +960,7 @@ class MediaDownloader:
         progress_hook: Any,
         postprocessor_hook: Any,
     ) -> dict[str, Any]:
-        """Construct yt-dlp options for either video or audio download."""
+        """Construct yt-dlp options for video, audio, GIF, trim, metadata, and subtitles."""
         ffmpeg_available = ffmpeg_info["available"]
         outtmpl = str(task_dir / "%(title).120B [%(id)s].%(ext)s")
 
@@ -776,8 +978,36 @@ class MediaDownloader:
         if ffmpeg_info["location_dir"]:
             opts["ffmpeg_location"] = ffmpeg_info["location_dir"]
 
+        # Standalone Subtitle Download Mode
+        if task.mode == "subtitle":
+            sub_fmt = task.container if task.container in {"srt", "vtt", "ass"} else "srt"
+            opts["skip_download"] = True
+            opts["writesubtitles"] = True
+            opts["writeautomaticsub"] = True
+            opts["subtitleslangs"] = [task.subtitle_lang or "en"]
+            opts["subtitlesformat"] = f"{sub_fmt}/best"
+            if ffmpeg_available:
+                opts["postprocessors"] = [{"key": "FFmpegSubtitlesConvertor", "format": sub_fmt}]
+            return opts
+
+        # Trim / Clip Range (requires FFmpeg)
+        if task.trim_start is not None or task.trim_end is not None:
+            if not ffmpeg_available:
+                raise RuntimeError("FFmpeg is required for trimming video/audio clips.")
+            start = task.trim_start if task.trim_start is not None else 0.0
+            end = task.trim_end if task.trim_end is not None else float("inf")
+            opts["download_ranges"] = download_range_func(None, [(start, end)])
+            opts["force_keyframes_at_cuts"] = True
+        elif task.mode == "video" and task.container == "gif":
+            if not ffmpeg_available:
+                raise RuntimeError("FFmpeg is required to create animated GIFs.")
+            # Cap default untrimmed GIF clips to first 6 seconds
+            opts["download_ranges"] = download_range_func(None, [(0.0, 6.0)])
+            opts["force_keyframes_at_cuts"] = True
+
+        postprocessors: list[dict[str, Any]] = []
+
         if task.mode == "audio":
-            # Map audio preset IDs such as "mp3-320", "mp3-192", "m4a-best", "wav-lossless", "audio-best"
             quality = task.quality
             if quality == "audio-best" or not ffmpeg_available:
                 if quality != "audio-best" and not ffmpeg_available:
@@ -786,32 +1016,37 @@ class MediaDownloader:
                         "Install FFmpeg or select 'Original Audio'."
                     )
                 opts["format"] = "bestaudio/best"
+                target_codec = "best"
             else:
-                codec = "mp3"
+                target_codec = "mp3"
                 bitrate = "192"
                 if quality.startswith("mp3-"):
-                    codec = "mp3"
+                    target_codec = "mp3"
                     bitrate = quality.split("-", 1)[1]
                 elif quality == "m4a-best":
-                    codec = "m4a"
+                    target_codec = "m4a"
                     bitrate = "0"
                 elif quality == "wav-lossless":
-                    codec = "wav"
+                    target_codec = "wav"
                     bitrate = "0"
                 elif task.container in {"mp3", "m4a", "wav", "opus", "flac"}:
-                    codec = task.container
+                    target_codec = task.container
                     bitrate = "192"
 
                 opts["format"] = "bestaudio/best"
-                pp: dict[str, Any] = {
-                    "key": "FFmpegExtractAudio",
-                    "preferredcodec": codec,
-                }
+                pp: dict[str, Any] = {"key": "FFmpegExtractAudio", "preferredcodec": target_codec}
                 if bitrate and bitrate != "0":
                     pp["preferredquality"] = bitrate
-                opts["postprocessors"] = [pp]
+                postprocessors.append(pp)
+
+            if ffmpeg_available and target_codec != "best":
+                if task.embed_metadata:
+                    opts["add_metadata"] = True
+                    postprocessors.append({"key": "FFmpegMetadata", "add_metadata": True})
+                if task.embed_thumbnail and target_codec in {"mp3", "m4a", "opus", "flac"}:
+                    opts["writethumbnail"] = True
+                    postprocessors.append({"key": "EmbedThumbnail", "already_have_thumbnail": False})
         else:
-            # Video mode
             height: Optional[int] = None
             if task.quality != "best":
                 try:
@@ -819,7 +1054,11 @@ class MediaDownloader:
                 except ValueError:
                     height = None
 
-            target_container = task.container if task.container in {"mp4", "mkv", "webm"} else "mp4"
+            target_container = (
+                task.container
+                if task.container in {"mp4", "mkv", "webm"}
+                else "mp4"
+            )
 
             if ffmpeg_available:
                 if height:
@@ -845,27 +1084,45 @@ class MediaDownloader:
                     else:
                         opts["format"] = "bestvideo+bestaudio/best"
                 opts["merge_output_format"] = target_container
+
+                if task.container != "gif":
+                    if task.embed_subtitles:
+                        opts["writesubtitles"] = True
+                        opts["writeautomaticsub"] = True
+                        opts["subtitleslangs"] = [task.subtitle_lang or "en"]
+                        postprocessors.append({"key": "FFmpegEmbedSubtitle", "already_have_subtitle": False})
+                    if task.embed_metadata:
+                        opts["add_metadata"] = True
+                        postprocessors.append({"key": "FFmpegMetadata", "add_metadata": True})
+                    if task.embed_thumbnail and target_container in {"mp4", "mkv"}:
+                        opts["writethumbnail"] = True
+                        postprocessors.append({"key": "EmbedThumbnail", "already_have_thumbnail": False})
             else:
-                # Without FFmpeg, restrict to single-file progressive formats
                 if height:
                     opts["format"] = f"best[height<={height}][vcodec!=none][acodec!=none]/best[vcodec!=none][acodec!=none]/best"
                 else:
                     opts["format"] = "best[vcodec!=none][acodec!=none]/best"
 
+        if postprocessors:
+            opts["postprocessors"] = postprocessors
         return opts
 
-    def _resolve_output_file(self, task_dir: Path, recorded_path: Optional[Path]) -> Optional[Path]:
-        """Locate the completed media file inside the task directory."""
+    def _resolve_output_file(self, task_dir: Path, recorded_path: Optional[Path], mode: str) -> Optional[Path]:
+        """Locate the completed media or subtitle file inside the task directory."""
         if recorded_path and recorded_path.is_file():
-            return recorded_path
+            if mode == "subtitle" or not recorded_path.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}:
+                return recorded_path
+
+        ignored_exts = {".part", ".ytdl", ".temp"}
+        if mode != "subtitle":
+            ignored_exts.update({".jpg", ".jpeg", ".png", ".webp", ".srt", ".vtt", ".ass"})
 
         candidates = [
             p
             for p in task_dir.iterdir()
             if p.is_file()
+            and p.suffix.lower() not in ignored_exts
             and not p.name.endswith(".part")
-            and not p.name.endswith(".ytdl")
-            and not p.name.endswith(".temp")
         ]
         if not candidates:
             return None

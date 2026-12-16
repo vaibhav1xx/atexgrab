@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="auto">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="light dark" />
   <title>Guide — AteXGrab</title>
-  <meta name="description" content="Two-part guide for AteXGrab by Vaibhav Pareek: Browser Guide and Local Setup Guide." />
+  <meta name="description" content="Two-part interactive guide for AteXGrab by Vaibhav Pareek: Browser Mode Guide and Local Setup Guide." />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="stylesheet" href="/style.css" />
@@ -38,6 +38,12 @@
       </nav>
 
       <div class="nav-right">
+        <div class="theme-switcher" role="group" aria-label="Theme mode">
+          <button type="button" class="theme-btn active" data-theme-choice="auto">Auto</button>
+          <button type="button" class="theme-btn" data-theme-choice="light">Frost</button>
+          <button type="button" class="theme-btn" data-theme-choice="dark">Midnight</button>
+        </div>
+
         <button type="button" id="engineStatusBtn" class="status-pill status-info">Checking mode...</button>
         <span id="ffmpegStatusPill" class="status-pill hidden">FFmpeg</span>
       </div>
@@ -46,10 +52,10 @@
 
   <main class="app-shell">
     <section class="doc-hero glass-panel">
-      <div class="hero-badge">Documentation • Vaibhav Pareek</div>
-      <h1>AteXGrab <span class="gradient-text">User &amp; Setup Guide</span></h1>
+      <div class="hero-badge">Documentation • Created by Vaibhav Pareek</div>
+      <h1>AteXGrab <span class="gradient-text">2-Part Guide</span></h1>
       <p>
-        Choose the guide that matches how you want to use AteXGrab: directly inside your web browser or locally on your computer for full 4K &amp; MP3 support.
+        Pick the workflow that suits you best — use AteXGrab directly in your browser with zero setup, or run the full local/cloud engine for 4K muxing, clip trimming, GIFs, subtitles, playlists, and MP3 conversion.
       </p>
 
       <div class="guide-tabs" role="tablist" aria-label="Guide mode selector">
@@ -57,8 +63,51 @@
           Part 1: Browser Guide
         </button>
         <button type="button" class="guide-tab-btn" data-guide-tab="local" role="tab" aria-selected="false">
-          Part 2: Local Setup Guide
+          Part 2: Local &amp; Cloud Setup
         </button>
+      </div>
+    </section>
+
+    <!-- Comparison Matrix (Always Visible Glass Card) -->
+    <section class="doc-card glass-panel" aria-label="Browser vs Local comparison">
+      <h2>Quick Comparison: Browser Mode vs. Local Engine</h2>
+      <div style="overflow-x: auto;">
+        <table class="compare-table">
+          <thead>
+            <tr>
+              <th>Capability</th>
+              <th>Part 1: Browser Mode (Netlify)</th>
+              <th>Part 2: Local / Cloud Engine</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Installation Required</td>
+              <td>None — works in any browser</td>
+              <td>Python 3.10+ &amp; FFmpeg (or Docker)</td>
+            </tr>
+            <tr>
+              <td>Direct Media URLs (.mp4, .mp3, .wav)</td>
+              <td>Direct browser download</td>
+              <td>Full support + metadata tagging</td>
+            </tr>
+            <tr>
+              <td>Link Previews &amp; HD Thumbnails</td>
+              <td>Instant preview &amp; thumbnail save</td>
+              <td>Full metadata + embedded cover art</td>
+            </tr>
+            <tr>
+              <td>4K YouTube / IG / TikTok / MP3 Muxing</td>
+              <td>Connect local or cloud engine URL</td>
+              <td>Full 1,000+ site support via yt-dlp</td>
+            </tr>
+            <tr>
+              <td>Trim Clips, GIFs, Subtitles, Batch ZIP</td>
+              <td>Saved History works locally</td>
+              <td>All 7 pro tools unlocked</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </section>
 
@@ -66,41 +115,42 @@
     <section id="guidePanelBrowser" class="section-block" aria-label="Browser usage guide">
       <div class="doc-grid">
         <article class="doc-card glass-panel">
-          <h2>1. Using AteXGrab in Your Browser</h2>
-          <p>When visiting AteXGrab online, no installation or account is needed:</p>
+          <h2>1. Instant Browser Downloads</h2>
+          <p>Use AteXGrab directly online without installing anything:</p>
           <ol>
-            <li>Copy a video, audio, or direct media URL (<code>.mp4</code>, <code>.webm</code>, <code>.mp3</code>, <code>.wav</code>, or a link from YouTube, Vimeo, TikTok, or SoundCloud).</li>
-            <li>Paste the link into the input bar on the <a href="/index.html" style="color: var(--accent-1); font-weight: 600;">Downloader</a> page and click <strong>Fetch Media</strong>.</li>
-            <li>Review the fetched title, creator, and preview image.</li>
+            <li>Copy a direct media URL (<code>.mp4</code>, <code>.webm</code>, <code>.mp3</code>, <code>.m4a</code>, <code>.wav</code>) or a video link from YouTube, Vimeo, TikTok, or SoundCloud.</li>
+            <li>Paste it on the <a href="/index.html" style="color: var(--accent-1); font-weight: 700;">Downloader</a> page and click <strong>Fetch Media</strong>.</li>
+            <li>Click <strong>Download Direct Media</strong> (for direct streams) or <strong>Download HD Thumbnail</strong> to save cover artwork immediately.</li>
           </ol>
         </article>
 
         <article class="doc-card glass-panel">
-          <h2>2. Direct Browser Downloads</h2>
+          <h2>2. Themes &amp; Persistent History</h2>
           <ul>
-            <li><strong>Direct Media URLs:</strong> Links ending in <code>.mp4</code>, <code>.webm</code>, <code>.mp3</code>, <code>.m4a</code>, or <code>.wav</code> (and pages exposing direct <code>og:video</code> streams) download directly via your browser.</li>
-            <li><strong>HD Thumbnails:</strong> For YouTube, Vimeo, TikTok, and social links, click <strong>Download HD Thumbnail</strong> to save the highest-resolution cover image directly.</li>
-            <li><strong>Auto Light &amp; Dark Theme:</strong> The interface follows your device or browser appearance settings automatically.</li>
+            <li><strong>Top-Bar Theme Switcher:</strong> Choose <strong>Auto</strong> (follows your PC/browser theme), <strong>Frost</strong> (Antigravity light), or <strong>Midnight</strong> (GitHub dark).</li>
+            <li><strong>Recent History:</strong> Every link you inspect or download is stored privately in your browser's <code>localStorage</code> so you can reload it in one click.</li>
+            <li><strong>Zero Tracking:</strong> Links are never stored on any database or shared with third-party trackers.</li>
           </ul>
         </article>
 
         <article class="doc-card glass-panel">
-          <h2>3. When Do You Need Local or Cloud Engine?</h2>
-          <p>
-            Video platforms like YouTube and Instagram split 1080p/4K video and audio into adaptive streams that browsers cannot merge directly on static hosting.
-          </p>
-          <p>
-            For full 4K MP4 merging and MP3/WAV audio conversion, switch to <strong>Part 2: Local Setup Guide</strong> or deploy the included <code>Dockerfile</code> to a free Python host and paste its URL into the navbar <strong>Engine</strong> settings.
-          </p>
+          <h2>3. Connecting a Cloud Engine (Optional)</h2>
+          <p>Want full 4K YouTube/Instagram downloads directly inside your browser on any phone or laptop?</p>
+          <ol>
+            <li>Deploy the repo's <code>Dockerfile</code> to a free host like <strong>Hugging Face Spaces</strong> or <strong>Render</strong> (using <code>render.yaml</code>).</li>
+            <li>Click the <strong>Browser Mode</strong> pill in the top navbar and paste your hosted URL.</li>
+            <li>The Netlify frontend instantly unlocks all 7 pro tools in your browser!</li>
+          </ol>
         </article>
 
         <article class="doc-card glass-panel">
-          <h2>4. Tips for Smooth Browser Use</h2>
-          <ul>
-            <li>Use the <strong>Paste</strong> button for one-tap clipboard entry (grant clipboard permission if prompted).</li>
-            <li>Click <strong>Open Original Link</strong> anytime to inspect the source post in a new tab.</li>
-            <li>Want full unrestricted downloads on your PC? Switch to the <strong>Local Setup Guide</strong> tab above.</li>
-          </ul>
+          <h2>4. Ready for Full Power on Your PC?</h2>
+          <p>
+            If you want unlimited speed with zero cloud limits, switch to <strong>Part 2: Local &amp; Cloud Setup</strong> at the top of this page to install AteXGrab on Windows, macOS, or Linux in under 2 minutes.
+          </p>
+          <button type="button" class="primary-btn" data-jump-tab="local" style="min-height: 44px; align-self: flex-start;">
+            Switch to Local Setup Guide →
+          </button>
         </article>
       </div>
     </section>
@@ -109,20 +159,25 @@
     <section id="guidePanelLocal" class="section-block hidden" aria-label="Local setup guide">
       <div class="doc-grid">
         <article class="doc-card glass-panel">
-          <h2>1. Clone &amp; Install Python Dependencies</h2>
-          <p>Requires <strong>Python 3.10+</strong> and <strong>Git</strong>. Clone the repository from GitHub and create a virtual environment:</p>
-          <div class="code-block">git clone https://github.com/vaibhav1xx/atexgrab.git
+          <h2>1. Clone &amp; Install Dependencies</h2>
+          <p>Requires <strong>Python 3.10+</strong> and <strong>Git</strong>. Run in PowerShell:</p>
+          <div class="code-wrap">
+            <button type="button" class="copy-code-btn" data-copy-target>Copy</button>
+            <div class="code-block">git clone https://github.com/vaibhav1xx/atexgrab.git
 cd atexgrab
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r backend\requirements.txt</div>
+          </div>
           <p>On macOS/Linux, activate with <code>source .venv/bin/activate</code>.</p>
         </article>
 
         <article class="doc-card glass-panel">
-          <h2>2. Install FFmpeg (for 4K &amp; MP3/WAV)</h2>
-          <p>FFmpeg merges high-definition video + audio streams and converts audio tracks:</p>
-          <div class="code-block"># Windows (WinGet)
+          <h2>2. Install FFmpeg (Required for Pro Tools)</h2>
+          <p>FFmpeg powers 1080p/4K merging, clip trimming, GIF creation, MP3/M4A/WAV conversion, and metadata cover art:</p>
+          <div class="code-wrap">
+            <button type="button" class="copy-code-btn" data-copy-target>Copy</button>
+            <div class="code-block"># Windows (WinGet)
 winget install Gyan.FFmpeg
 
 # macOS (Homebrew)
@@ -130,22 +185,26 @@ brew install ffmpeg
 
 # Ubuntu / Debian
 sudo apt update && sudo apt install -y ffmpeg</div>
-          <p>AteXGrab automatically detects WinGet FFmpeg installs on Windows.</p>
+          </div>
         </article>
 
         <article class="doc-card glass-panel">
-          <h2>3. Start the Local Server</h2>
-          <p>Run the single-command FastAPI + Uvicorn server from the repo root:</p>
-          <div class="code-block">uvicorn backend.main:app --host 127.0.0.1 --port 8000</div>
-          <p>Then open <strong>http://127.0.0.1:8000</strong> in your browser. Everything runs locally on your machine with zero ads and zero external servers.</p>
+          <h2>3. Launch the Local Server</h2>
+          <p>Start the single-command server and open <strong>http://127.0.0.1:8000</strong>:</p>
+          <div class="code-wrap">
+            <button type="button" class="copy-code-btn" data-copy-target>Copy</button>
+            <div class="code-block">uvicorn backend.main:app --host 127.0.0.1 --port 8000</div>
+          </div>
+          <p>You can also keep this server running while using <strong>https://atexgrab.netlify.app</strong> — they connect automatically.</p>
         </article>
 
         <article class="doc-card glass-panel">
-          <h2>4. Local-Only Superpowers</h2>
+          <h2>4. Using All 7 Pro Features Locally</h2>
           <ul>
-            <li><strong>1,000+ Sites:</strong> Full <code>yt-dlp</code> extractor support (YouTube, Instagram, TikTok, X, Facebook, Reddit, Vimeo, SoundCloud, etc.).</li>
-            <li><strong>YouTube Keyword Search:</strong> Type search terms instead of a link to browse and grab videos directly.</li>
-            <li><strong>Live Telemetry:</strong> Real-time percentage, speed, ETA, FFmpeg merge status, and task cancellation.</li>
+            <li><strong>Trim Clip:</strong> Enter <code>00:15</code> to <code>00:45</code> to download only that exact range.</li>
+            <li><strong>Quick Profiles &amp; GIF:</strong> Pick <em>Mobile 1080p</em>, <em>Podcast MP3</em>, <em>Studio MP3</em>, or <em>Animated GIF (6s)</em>.</li>
+            <li><strong>Playlist / Batch + ZIP:</strong> Switch input mode to <em>Playlist / Batch Links</em>, queue up to 25 videos, and click <strong>Download Completed ZIP</strong>.</li>
+            <li><strong>Subtitles &amp; ID3 Tags:</strong> Save <code>.srt</code>/<code>.vtt</code> captions, embed subtitles in MP4/MKV, and embed cover art + metadata tags.</li>
           </ul>
         </article>
       </div>

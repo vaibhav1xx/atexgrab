@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="auto">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="light dark" />
   <title>AteXGrab — Universal Video &amp; Audio Link Downloader</title>
-  <meta name="description" content="AteXGrab by Vaibhav Pareek — Clean, ad-free video and audio downloader for YouTube, Instagram, TikTok, X, Facebook, Reddit, and 1,000+ sites." />
+  <meta name="description" content="AteXGrab by Vaibhav Pareek — Sleek glassy video & audio downloader with trim, batch playlists, subtitles, ID3 tags, and GIF clips." />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="stylesheet" href="/style.css" />
@@ -38,7 +38,13 @@
       </nav>
 
       <div class="nav-right">
-        <button type="button" id="engineStatusBtn" class="status-pill status-info" title="Click to configure local or cloud engine URL">
+        <div class="theme-switcher" role="group" aria-label="Theme mode">
+          <button type="button" class="theme-btn active" data-theme-choice="auto" title="Match PC / browser theme">Auto</button>
+          <button type="button" class="theme-btn" data-theme-choice="light" title="Antigravity Frost (Light)">Frost</button>
+          <button type="button" class="theme-btn" data-theme-choice="dark" title="GitHub Midnight (Dark)">Midnight</button>
+        </div>
+
+        <button type="button" id="engineStatusBtn" class="status-pill status-info" title="Configure local or cloud backend URL">
           Checking mode...
         </button>
         <span id="ffmpegStatusPill" class="status-pill hidden">FFmpeg</span>
@@ -49,18 +55,32 @@
   <div class="app-shell">
     <!-- Hero + Input -->
     <section class="hero" aria-label="Media downloader hero">
-      <div class="hero-badge">Zero Ads • Auto Light/Dark • Browser &amp; Local Ready</div>
+      <div class="hero-badge">Zero Ads • Trim &amp; GIF • Batch &amp; Subtitles • Cloud Ready</div>
       <h1 class="hero-title">
         Grab any <span class="gradient-text">Video or Audio</span> cleanly in seconds.
       </h1>
       <p class="hero-subtitle">
-        Paste any link from YouTube, Instagram, TikTok, X, Facebook, Reddit, or direct media URLs — preview details, pick quality, and save cleanly to your device.
+        Paste links from YouTube, Instagram, TikTok, X, Facebook, or Reddit — trim clips, embed cover art &amp; subtitles, convert to GIF or 320 kbps MP3, or queue entire playlists.
       </p>
 
       <div class="hero-input-card glass-panel">
+        <div class="input-mode-row">
+          <div class="segmented-control" role="tablist" aria-label="Input mode">
+            <button type="button" class="seg-btn active" data-input-mode="single" role="tab" aria-selected="true">
+              Single Link / Search
+            </button>
+            <button type="button" class="seg-btn" data-input-mode="batch" role="tab" aria-selected="false">
+              Playlist / Batch Links
+            </button>
+          </div>
+          <span style="font-size: 0.78rem; color: var(--text-muted);" id="inputModeHint">
+            Paste a link or enter keywords to search YouTube
+          </span>
+        </div>
+
         <form id="fetchForm" class="url-form" novalidate>
           <label for="urlInput" class="sr-only">Media URL or search query</label>
-          <div class="input-wrapper">
+          <div class="input-wrapper" id="singleInputWrap">
             <span class="input-icon" aria-hidden="true">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
                 <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/>
@@ -71,10 +91,9 @@
               type="text"
               id="urlInput"
               class="url-input"
-              placeholder="Paste a video/audio link (or search YouTube when local engine is active)..."
+              placeholder="Paste a video/audio URL or type keywords to search YouTube..."
               autocomplete="off"
               spellcheck="false"
-              required
             />
             <button type="button" id="clearBtn" class="icon-btn hidden" title="Clear input" aria-label="Clear input">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
@@ -86,6 +105,12 @@
             </button>
           </div>
 
+          <textarea
+            id="batchInput"
+            class="batch-textarea hidden"
+            placeholder="Paste a playlist URL OR multiple video links (one per line, up to 25)..."
+          ></textarea>
+
           <button type="submit" id="fetchBtn" class="primary-btn">
             <span class="btn-label">Fetch Media</span>
             <span class="spinner hidden" aria-hidden="true"></span>
@@ -93,13 +118,13 @@
         </form>
 
         <div class="platform-tags" aria-label="Supported platforms">
-          <span class="tag">YouTube</span>
+          <span class="tag">YouTube 4K</span>
           <span class="tag">Instagram</span>
           <span class="tag">TikTok</span>
           <span class="tag">X / Twitter</span>
           <span class="tag">Facebook</span>
           <span class="tag">Reddit</span>
-          <span class="tag">Direct MP4/MP3</span>
+          <span class="tag">MP3 / WAV / GIF</span>
           <span class="tag tag-accent">+1,000 yt-dlp sites</span>
         </div>
 
@@ -114,7 +139,7 @@
       </div>
     </section>
 
-    <!-- Keyword Search Results (Local/Full Engine Mode) -->
+    <!-- Keyword Search Results -->
     <section id="searchSection" class="card glass-panel hidden" aria-label="Search results">
       <div class="section-header-inline">
         <h2 id="searchHeading">Search Results</h2>
@@ -123,7 +148,41 @@
       <div id="searchGrid" class="search-grid"></div>
     </section>
 
-    <!-- Media Preview & Download Options -->
+    <!-- Batch / Playlist Picker Card -->
+    <section id="batchSection" class="card glass-panel hidden" aria-label="Batch and playlist queue selector">
+      <div class="section-header-inline">
+        <div>
+          <h2 id="batchTitle">Playlist / Batch Items</h2>
+          <p id="batchSubtitle" style="font-size: 0.82rem; color: var(--text-secondary);">Select items to queue together</p>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" id="batchSelectAllBtn" class="ghost-btn small-btn">Select All</button>
+          <button type="button" id="batchSelectNoneBtn" class="ghost-btn small-btn">None</button>
+          <button type="button" id="closeBatchBtn" class="ghost-btn small-btn">Close</button>
+        </div>
+      </div>
+
+      <div id="batchList" class="batch-list"></div>
+
+      <div class="controls-bar">
+        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+          <label for="batchPresetSelect" class="container-label">Batch Format:</label>
+          <select id="batchPresetSelect" class="container-select">
+            <option value="video|best|mp4">Video — Best Quality (MP4)</option>
+            <option value="video|1080|mp4">Video — 1080p Full HD (MP4)</option>
+            <option value="video|720|mp4">Video — 720p HD (MP4)</option>
+            <option value="audio|mp3-320|mp3">Audio — MP3 320 kbps</option>
+            <option value="audio|mp3-192|mp3">Audio — MP3 192 kbps</option>
+            <option value="audio|m4a-best|m4a">Audio — M4A Best AAC</option>
+          </select>
+        </div>
+        <button type="button" id="startBatchBtn" class="primary-btn" style="min-height: 44px;">
+          Queue Selected Downloads
+        </button>
+      </div>
+    </section>
+
+    <!-- Media Preview & Pro Format Selector -->
     <section id="previewSection" class="card glass-panel hidden" aria-label="Media preview and format selection">
       <div class="preview-layout">
         <div class="thumbnail-box">
@@ -149,8 +208,19 @@
             <span id="mediaViews"></span>
           </div>
 
-          <!-- Full Engine Controls (Local or Connected Cloud Backend) -->
-          <div id="engineFormatControls">
+          <!-- Engine Format Controls -->
+          <div id="engineFormatControls" style="display: flex; flex-direction: column; gap: 14px;">
+            <div>
+              <div class="section-label-row"><span class="section-label">Quick Profiles</span></div>
+              <div class="profiles-bar" id="profilesBar">
+                <button type="button" class="profile-chip active" data-profile="custom">Custom</button>
+                <button type="button" class="profile-chip" data-profile="mobile-1080">Mobile 1080p MP4</button>
+                <button type="button" class="profile-chip" data-profile="podcast-mp3">Podcast MP3 192k</button>
+                <button type="button" class="profile-chip" data-profile="studio-mp3">Studio MP3 320k</button>
+                <button type="button" class="profile-chip" data-profile="gif-clip">Animated GIF (6s)</button>
+              </div>
+            </div>
+
             <div class="controls-bar">
               <div class="segmented-control" role="tablist" aria-label="Download mode">
                 <button type="button" class="seg-btn active" data-mode="video" role="tab" aria-selected="true">
@@ -167,29 +237,66 @@
                   <option value="mp4">MP4 (Best Compatibility)</option>
                   <option value="mkv">MKV (Universal)</option>
                   <option value="webm">WEBM</option>
+                  <option value="gif">GIF (Animated Clip)</option>
                 </select>
               </div>
             </div>
 
-            <div style="margin-top: 12px;">
+            <div>
               <div class="section-label-row">
                 <span class="section-label" id="qualityHeading">Select Video Quality</span>
               </div>
               <div id="qualityGrid" class="quality-grid" role="radiogroup" aria-label="Available qualities"></div>
             </div>
 
-            <div style="margin-top: 14px;">
-              <button type="button" id="downloadBtn" class="primary-btn download-cta">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <path d="M12 3V15M12 15L7 10M12 15L17 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
-                  <path d="M4 17V19C4 20.1 4.9 21 6 21H18C19.1 21 20 20.1 20 19V17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
-                </svg>
-                <span id="downloadBtnLabel">Download Video</span>
-              </button>
+            <!-- Trim, Tags & Subtitles Pro Tools -->
+            <div class="pro-tools-box">
+              <div class="pro-row">
+                <span class="section-label" style="margin: 0;">Trim Clip (FFmpeg)</span>
+                <div class="trim-inputs">
+                  <input type="text" id="trimStartInput" class="mini-input" placeholder="Start 00:00" title="Start time (SS, MM:SS, or HH:MM:SS)" />
+                  <span style="color: var(--text-muted); font-size: 0.82rem;">to</span>
+                  <input type="text" id="trimEndInput" class="mini-input" placeholder="End 00:30" title="End time (SS, MM:SS, or HH:MM:SS)" />
+                </div>
+              </div>
+
+              <div class="pro-row">
+                <label class="check-label">
+                  <input type="checkbox" id="embedTagsCheck" checked />
+                  Embed Cover Art &amp; ID3 Metadata Tags
+                </label>
+
+                <label class="check-label" id="embedSubWrap">
+                  <input type="checkbox" id="embedSubCheck" />
+                  Embed Subtitles
+                </label>
+              </div>
+
+              <div class="pro-row hidden" id="subtitlesRow">
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                  <label for="subtitleLangSelect" class="container-label">Subtitles:</label>
+                  <select id="subtitleLangSelect" class="container-select"></select>
+                  <select id="subtitleFmtSelect" class="container-select">
+                    <option value="srt">.SRT</option>
+                    <option value="vtt">.VTT</option>
+                  </select>
+                </div>
+                <button type="button" id="downloadSubBtn" class="ghost-btn small-btn">
+                  Download Captions
+                </button>
+              </div>
             </div>
+
+            <button type="button" id="downloadBtn" class="primary-btn download-cta">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M12 3V15M12 15L7 10M12 15L17 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M4 17V19C4 20.1 4.9 21 6 21H18C19.1 21 20 20.1 20 19V17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+              </svg>
+              <span id="downloadBtnLabel">Download Video</span>
+            </button>
           </div>
 
-          <!-- Browser-Only Serverless Mode Controls -->
+          <!-- Browser-Only Mode Controls -->
           <div id="browserFormatControls" class="hidden" style="display: flex; flex-direction: column; gap: 12px;">
             <div class="browser-actions-row">
               <a id="browserDirectDownloadBtn" href="#" class="primary-btn hidden" download>
@@ -205,7 +312,7 @@
             <div id="browserEngineNote" class="alert-info-box hidden">
               <strong>Adaptive Stream Notice (Browser Mode)</strong>
               <span>
-                This platform serves split adaptive video/audio streams that require <code>yt-dlp</code> + <code>FFmpeg</code> to mux into MP4 or convert to MP3. You can save the HD thumbnail right here, or follow the <a href="/guide.html#local" style="color: var(--accent-1); font-weight: 700;">Local Setup Guide</a> (or connect a cloud backend in Engine settings) for full 4K/MP3 downloads.
+                This platform uses split adaptive streams that require <code>yt-dlp</code> + <code>FFmpeg</code> for 4K MP4, trim, GIF, subtitles, and MP3 conversion. You can save the HD thumbnail directly here, or follow the <a href="/guide.html#local" style="color: var(--accent-1); font-weight: 700;">Local Setup Guide</a> (or connect a Cloud Backend URL in Engine settings).
               </span>
             </div>
           </div>
@@ -217,81 +324,74 @@
     <section id="queueSection" class="card glass-panel hidden" aria-label="Download queue and progress">
       <div class="section-header-inline">
         <h2>Downloads</h2>
-        <button type="button" id="clearFinishedBtn" class="ghost-btn small-btn hidden">
-          Clear Finished
-        </button>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" id="exportZipBtn" class="ghost-btn small-btn hidden">
+            Download Completed ZIP
+          </button>
+          <button type="button" id="clearFinishedBtn" class="ghost-btn small-btn hidden">
+            Clear Finished
+          </button>
+        </div>
       </div>
       <div id="tasksList" class="tasks-list"></div>
+    </section>
+
+    <!-- Persistent Download History -->
+    <section id="historySection" class="card glass-panel hidden" aria-label="Persistent download history">
+      <div class="section-header-inline">
+        <h2>Recent History</h2>
+        <button type="button" id="clearHistoryBtn" class="ghost-btn small-btn">Clear History</button>
+      </div>
+      <div id="historyGrid" class="history-grid"></div>
     </section>
 
     <!-- How It Works -->
     <section class="section-block" aria-label="How AteXGrab works">
       <div class="section-heading">
         <h2>Three steps. Zero clutter.</h2>
-        <p>Clean previews, smart quality selection, and fast downloads — built for both browser convenience and local power.</p>
+        <p>Built with frosted glass clarity, GitHub Midnight dark mode, and Antigravity Frost light mode.</p>
       </div>
       <div class="steps-grid">
         <article class="step-card glass-panel">
           <div class="step-num">1</div>
-          <h3>Paste Any Link</h3>
-          <p>Drop a link from YouTube, Instagram, TikTok, X, Facebook, Reddit, or a direct MP4/MP3 URL right into the search bar.</p>
+          <h3>Paste Link, Search, or Batch</h3>
+          <p>Drop a single link, search YouTube directly, or queue an entire playlist of up to 25 items at once.</p>
         </article>
         <article class="step-card glass-panel">
           <div class="step-num">2</div>
-          <h3>Preview &amp; Select</h3>
-          <p>Inspect thumbnail, title, and creator immediately. Choose HD/4K MP4 video, MP3/WAV audio, or direct media files.</p>
+          <h3>Trim, Tag &amp; Pick Format</h3>
+          <p>Choose quick profiles, trim start/end timestamps, embed cover art &amp; subtitles, or export an animated GIF.</p>
         </article>
         <article class="step-card glass-panel">
           <div class="step-num">3</div>
-          <h3>Save Cleanly</h3>
-          <p>Download straight to your computer with live progress tracking, clean filenames, and zero intrusive ads or popups.</p>
+          <h3>Save Cleanly or Export ZIP</h3>
+          <p>Track live speed and ETA, save individual files automatically, or bundle completed items into one ZIP.</p>
         </article>
       </div>
     </section>
 
-    <!-- Features -->
+    <!-- Features Bento -->
     <section class="section-block" aria-label="Features">
       <div class="section-heading">
-        <h2>Built for speed, clarity &amp; privacy</h2>
-        <p>Adapts automatically to your system Light or Dark theme with Antigravity Frost styling.</p>
+        <h2>Everything you need in one glassy workspace</h2>
+        <p>All 7 pro tools integrated cleanly — works locally or via cloud Docker backend.</p>
       </div>
       <div class="features-grid">
         <article class="feature-card glass-panel">
-          <div class="feature-icon">4K</div>
-          <h3>Ultra HD &amp; High FPS</h3>
-          <p>Pairs best video and audio streams cleanly via FFmpeg when running with the AteXGrab engine.</p>
+          <div class="feature-icon">✂</div>
+          <h3>Video Trim &amp; GIF Clips</h3>
+          <p>Cut exact start-to-end segments with FFmpeg or turn clips into crisp palette-optimized animated GIFs.</p>
         </article>
         <article class="feature-card glass-panel">
-          <div class="feature-icon">♪</div>
-          <h3>Studio Audio Extraction</h3>
-          <p>Extract 320 kbps MP3, M4A, lossless WAV, or original audio tracks in one click.</p>
+          <div class="feature-icon">☰</div>
+          <h3>Playlists &amp; Batch ZIP</h3>
+          <p>Inspect playlists or paste multiple URLs, queue selected tracks together, and export completed files as a ZIP.</p>
         </article>
         <article class="feature-card glass-panel">
-          <div class="feature-icon">◐</div>
-          <h3>Auto System Dark Mode</h3>
-          <p>Styled in Antigravity Frost and switches automatically to dark mode when your PC or browser uses dark mode.</p>
+          <div class="feature-icon">CC</div>
+          <h3>Subtitles &amp; ID3 Tags</h3>
+          <p>Download `.srt`/`.vtt` captions, embed subtitles into MP4/MKV, and attach album cover art + ID3 metadata.</p>
         </article>
-      </div>
-    </section>
-
-    <!-- FAQ -->
-    <section class="section-block" aria-label="Frequently asked questions">
-      <div class="section-heading">
-        <h2>Frequently Asked Questions</h2>
-      </div>
-      <div class="faq-list">
-        <details class="faq-item glass-panel">
-          <summary>What is the difference between Browser Mode and Local Mode?</summary>
-          <p><strong>Browser Mode</strong> works instantly on any device via Netlify serverless inspection for link previews, HD thumbnail downloads, and direct media URLs. <strong>Local Mode</strong> runs Python + <code>yt-dlp</code> + <code>FFmpeg</code> on your machine for full 4K video merging, MP3/WAV conversion, and 1,000+ sites. See the <a href="/guide.html" style="color: var(--accent-1); font-weight: 600;">2-part Guide</a> for details.</p>
-        </details>
-        <details class="faq-item glass-panel">
-          <summary>How do I switch between Light and Dark mode?</summary>
-          <p>AteXGrab matches your PC or browser theme automatically using <code>prefers-color-scheme</code>. Change your OS or browser appearance to Dark or Light and the site updates instantly.</p>
-        </details>
-        <details class="faq-item glass-panel">
-          <summary>Why is FFmpeg used for 1080p and 4K videos?</summary>
-          <p>Platforms like YouTube deliver high-resolution video and audio as separate streams. FFmpeg merges them into a single playable MP4/MKV file and handles MP3/M4A/WAV audio conversion.</p>
-        </details>
       </div>
     </section>
 
@@ -308,18 +408,18 @@
     </footer>
   </div>
 
-  <!-- Optional Engine Connection Modal -->
+  <!-- Engine Settings Modal -->
   <div id="engineModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="engineModalTitle">
     <div class="modal-card glass-panel">
       <div class="modal-header">
-        <h3 id="engineModalTitle">Engine Mode Settings</h3>
+        <h3 id="engineModalTitle">Engine Connection (Local or Cloud)</h3>
         <button type="button" id="closeModalBtn" class="icon-btn" aria-label="Close">✕</button>
       </div>
       <p style="font-size: 0.86rem; color: var(--text-secondary);">
-        AteXGrab automatically runs in <strong>Browser Mode</strong> on Netlify, or connects to your local/cloud <code>yt-dlp</code> backend when available. Leave blank for auto-detection, or enter a custom backend URL below.
+        Connect to your local FastAPI server (<code>http://127.0.0.1:8000</code>) or a free cloud backend deployed from the repo's <code>Dockerfile</code> (Render / Hugging Face Spaces). Leave blank for auto-detection.
       </p>
-      <label for="engineUrlInput" class="section-label">Backend Engine URL (Optional)</label>
-      <input type="url" id="engineUrlInput" class="url-input" style="background: var(--bg-input); border: 1px solid var(--border-strong); border-radius: 10px; padding: 10px 12px;" placeholder="http://127.0.0.1:8000" />
+      <label for="engineUrlInput" class="section-label">Backend Engine URL</label>
+      <input type="url" id="engineUrlInput" class="url-input" style="background: var(--bg-input); border: 1px solid var(--border-strong); border-radius: 10px; padding: 10px 12px;" placeholder="http://127.0.0.1:8000 or https://your-space.hf.space" />
       <div class="code-block">uvicorn backend.main:app --host 127.0.0.1 --port 8000</div>
       <div style="display: flex; gap: 10px; justify-content: flex-end;">
         <button type="button" id="resetEngineBtn" class="ghost-btn">Auto / Browser</button>
