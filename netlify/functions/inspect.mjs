@@ -114,8 +114,9 @@ export default async (req) => {
     if (!upstream.ok) {
       return Response.json({ detail: `Upstream returned ${upstream.status}` }, { status: 502 });
     }
-    const contentType = upstream.headers.get("content-type") || "application/octet-stream";
-    if (!contentType.startsWith("image/") && !contentType.startsWith("video/") && !contentType.startsWith("audio/")) {
+    const contentType = (upstream.headers.get("content-type") || "application/octet-stream").toLowerCase();
+    const isAllowedOctet = contentType.startsWith("application/octet-stream") && isDirectMediaExtension(parsed.toString());
+    if (!contentType.startsWith("image/") && !contentType.startsWith("video/") && !contentType.startsWith("audio/") && !isAllowedOctet) {
       return Response.json({ detail: "Target is not a direct image, video, or audio file." }, { status: 415 });
     }
 
@@ -245,8 +246,33 @@ export default async (req) => {
     }
   }
 
-  // 4. OpenGraph fallback & direct og:video detection
+  // 4. Reddit JSON direct video extraction (for reddit.com / redd.it posts)
   let directMediaUrl = null;
+  if (platform === "Reddit") {
+    try {
+      const cleanPath = parsed.pathname.replace(/\/+$/, "");
+      const redditJson = await fetchJsonWithTimeout(`https://www.reddit.com${cleanPath}.json`);
+      const postData = redditJson?.[0]?.data?.children?.[0]?.data;
+      if (postData) {
+        title = title || postData.title || null;
+        uploader = uploader || (postData.author ? `u/${postData.author}` : "Reddit");
+        const rVideo =
+          postData.secure_media?.reddit_video?.fallback_url ||
+          postData.media?.reddit_video?.fallback_url;
+        if (rVideo) {
+          directMediaUrl = rVideo;
+        }
+        const previewThumb = postData.preview?.images?.[0]?.source?.url;
+        if (previewThumb) {
+          thumbnail = thumbnail || decodeHtmlEntities(previewThumb);
+        }
+      }
+    } catch {
+      // Fallback to OpenGraph below
+    }
+  }
+
+  // 5. OpenGraph / Twitter stream fallback & direct video detection
   if (!title || !thumbnail || !directMediaUrl) {
     try {
       const controller = new AbortController();
@@ -254,14 +280,14 @@ export default async (req) => {
       const htmlRes = await fetch(parsed.toString(), {
         signal: controller.signal,
         headers: {
-          "User-Agent": "Mozilla/5.0 (compatible; AteXGrab/1.1; +https://atexgrab.netlify.app)",
+          "User-Agent": "Mozilla/5.0 (compatible; AteXGrab/1.2; +https://atexgrab.netlify.app)",
           Accept: "text/html,application/xhtml+xml",
         },
       });
       clearTimeout(timer);
 
       if (htmlRes.ok) {
-        const html = (await htmlRes.text()).slice(0, 200_000);
+        const html = (await htmlRes.text()).slice(0, 250_000);
         title = title || matchMeta(html, "og:title") || matchMeta(html, "twitter:title");
         if (!title) {
           const tMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
@@ -270,12 +296,19 @@ export default async (req) => {
         thumbnail = thumbnail || matchMeta(html, "og:image") || matchMeta(html, "twitter:image");
         uploader = uploader || matchMeta(html, "og:site_name") || platform;
 
-        const ogVideo =
+        const candidateVideo =
           matchMeta(html, "og:video:secure_url") ||
           matchMeta(html, "og:video:url") ||
-          matchMeta(html, "og:video");
-        if (ogVideo && isDirectMediaExtension(ogVideo)) {
-          directMediaUrl = ogVideo;
+          matchMeta(html, "og:video") ||
+          matchMeta(html, "twitter:player:stream");
+        if (candidateVideo && isDirectMediaExtension(candidateVideo)) {
+          directMediaUrl = candidateVideo;
+        }
+        if (!directMediaUrl) {
+          const srcMatch = html.match(/<(?:video|source)[^>]+src=["'](https?:\/\/[^"']+\.(?:mp4|webm|mov|m4v)(?:\?[^"']*)?)["']/i);
+          if (srcMatch && srcMatch[1]) {
+            directMediaUrl = decodeHtmlEntities(srcMatch[1]);
+          }
         }
       }
     } catch {

@@ -8,11 +8,14 @@
   const STORAGE_ENGINE_KEY = "atexgrab_engine_url";
   const STORAGE_THEME_KEY = "atexgrab_theme_choice";
   const STORAGE_HISTORY_KEY = "atexgrab_history_v1";
+  // Set your deployed Docker backend URL here (e.g. Render / Hugging Face Spaces) to enable 100% browser downloads for all visitors
+  const DEFAULT_CLOUD_ENGINE = "";
 
   function resolveSavedEngine() {
     const saved = localStorage.getItem(STORAGE_ENGINE_KEY);
     if (saved) return saved.replace(/\/+$/, "");
-    return isLocalServer ? "" : "http://127.0.0.1:8000";
+    if (isLocalServer) return "";
+    return DEFAULT_CLOUD_ENGINE ? DEFAULT_CLOUD_ENGINE.replace(/\/+$/, "") : "http://127.0.0.1:8000";
   }
 
   const state = {
