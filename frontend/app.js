@@ -12,7 +12,7 @@
   const STORAGE_THEME_KEY = "atexgrab_theme_choice";
   const STORAGE_HISTORY_KEY = "atexgrab_history_v1";
   // Set your deployed Docker backend URL here (e.g. Render / Hugging Face Spaces) to enable 100% browser downloads for all visitors
-  const DEFAULT_CLOUD_ENGINE = "";
+  const DEFAULT_CLOUD_ENGINE = "https://atexgrab-engine.onrender.com";
 
   function resolveSavedEngine() {
     const saved = localStorage.getItem(STORAGE_ENGINE_KEY);
