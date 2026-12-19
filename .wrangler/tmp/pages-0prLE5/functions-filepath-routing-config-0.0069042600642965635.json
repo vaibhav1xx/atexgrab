@@ -1,0 +1,13 @@
+{
+  "routes": [
+    {
+      "routePath": "/api/inspect",
+      "mountPath": "/api",
+      "method": "",
+      "module": [
+        "api/inspect.js:onRequest"
+      ]
+    }
+  ],
+  "baseURL": "/"
+}

@@ -3,8 +3,7 @@
   <h1>AteXGrab (AteX Grab)</h1>
   <p><strong>Free, Open-Source Universal Video &amp; Audio Link Downloader</strong></p>
   <p>
-    <a href="https://atexgrab.pages.dev"><img src="https://img.shields.io/badge/Cloudflare%20Pages-atexgrab.pages.dev-1f2937?style=flat-square" alt="Cloudflare Pages" /></a>
-    <a href="https://atexgrab.netlify.app"><img src="https://img.shields.io/badge/Netlify-atexgrab.netlify.app-3b638c?style=flat-square" alt="Netlify" /></a>
+    <a href="https://atexgrab.pages.dev"><img src="https://img.shields.io/badge/Live%20Site-atexgrab.pages.dev-1f2937?style=flat-square" alt="Live Site" /></a>
     <img src="https://img.shields.io/badge/License-MIT-334155?style=flat-square" alt="MIT License" />
     <img src="https://img.shields.io/badge/Engine-FastAPI%20%2B%20yt--dlp%20%2B%20FFmpeg-0f172a?style=flat-square" alt="FastAPI yt-dlp FFmpeg" />
   </p>
@@ -42,7 +41,7 @@ AteX_Grab_v0.0.1/
 │   ├── index.html           # Clean minimal downloader UI
 │   ├── guide.html           # Streamlined usage & local setup guide
 │   ├── style.css            # Antigravity Frost (Light) + GitHub Midnight (Dark)
-│   ├── app.js               # Auto-switching /api/inspect (CF Pages) or Netlify function + backend engine
+│   ├── app.js               # Connects to Render backend or local server + /api/inspect fallback
 │   ├── _headers             # Cloudflare Pages security headers
 │   ├── logo-light.png / logo-dark.png
 │   ├── favicon-light.png / favicon-dark.png / favicon.ico
@@ -51,8 +50,6 @@ AteX_Grab_v0.0.1/
 │   └── sitemap.xml
 ├── functions/api/
 │   └── inspect.js           # Cloudflare Pages Function (/api/inspect)
-├── netlify/functions/
-│   └── inspect.mjs          # Netlify Function fallback
 ├── Dockerfile               # Non-root Docker image for free Render / Koyeb hosting
 ├── render.yaml              # Render free-tier Docker Blueprint
 ├── wrangler.jsonc           # Cloudflare Pages config

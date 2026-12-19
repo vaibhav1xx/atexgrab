@@ -5,9 +5,7 @@
     window.location.hostname === "127.0.0.1" ||
     window.location.hostname === "localhost";
 
-  const INSPECT_ENDPOINT = window.location.hostname.endsWith(".netlify.app")
-    ? "/.netlify/functions/inspect"
-    : "/api/inspect";
+  const INSPECT_ENDPOINT = "/api/inspect";
   const STORAGE_ENGINE_KEY = "atexgrab_engine_url";
   const STORAGE_THEME_KEY = "atexgrab_theme_choice";
   const STORAGE_HISTORY_KEY = "atexgrab_history_v1";
