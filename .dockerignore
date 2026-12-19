@@ -1,0 +1,7 @@
+.git
+.venv
+.netlify
+downloads
+__pycache__
+*.pyc
+node_modules

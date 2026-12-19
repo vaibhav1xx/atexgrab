@@ -5,6 +5,9 @@
     window.location.hostname === "127.0.0.1" ||
     window.location.hostname === "localhost";
 
+  const INSPECT_ENDPOINT = window.location.hostname.endsWith(".netlify.app")
+    ? "/.netlify/functions/inspect"
+    : "/api/inspect";
   const STORAGE_ENGINE_KEY = "atexgrab_engine_url";
   const STORAGE_THEME_KEY = "atexgrab_theme_choice";
   const STORAGE_HISTORY_KEY = "atexgrab_history_v1";
@@ -617,7 +620,7 @@
     if (state.engineOnline) {
       return apiUrl(`/api/thumbnail-proxy?url=${encodeURIComponent(rawUrl)}&filename=${encodeURIComponent(filename || "thumbnail.jpg")}&inline=${inline ? "true" : "false"}`);
     }
-    return `/.netlify/functions/inspect?action=download&target=${encodeURIComponent(rawUrl)}&filename=${encodeURIComponent(filename || "thumbnail.jpg")}${inline ? "&inline=1" : ""}`;
+    return `${INSPECT_ENDPOINT}?action=download&target=${encodeURIComponent(rawUrl)}&filename=${encodeURIComponent(filename || "thumbnail.jpg")}${inline ? "&inline=1" : ""}`;
   }
 
   let thumbFallbackQueue = [];
@@ -735,7 +738,7 @@
 
     if (info.direct_media_url) {
       const ext = info.direct_media_ext || "mp4";
-      browserDirectDownloadBtn.href = `/.netlify/functions/inspect?action=download&target=${encodeURIComponent(info.direct_media_url)}&filename=${encodeURIComponent(`${safeName}.${ext}`)}`;
+      browserDirectDownloadBtn.href = `${INSPECT_ENDPOINT}?action=download&target=${encodeURIComponent(info.direct_media_url)}&filename=${encodeURIComponent(`${safeName}.${ext}`)}`;
       browserDirectDownloadBtn.setAttribute("download", `${safeName}.${ext}`);
       browserDirectDownloadBtn.textContent = info.is_audio_file ? "Download Audio" : "Download Video";
       browserDirectDownloadBtn.dataset.requiresEngine = "false";
@@ -840,7 +843,7 @@
         });
         renderEnginePreview(info);
       } else if (!isLocalServer) {
-        const info = await apiRequest("/.netlify/functions/inspect", {
+        const info = await apiRequest(INSPECT_ENDPOINT, {
           method: "POST",
           body: JSON.stringify({ url }),
         });
