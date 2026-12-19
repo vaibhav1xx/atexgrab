@@ -53,10 +53,9 @@ AteX_Grab_v0.0.1/
 │   └── inspect.js           # Cloudflare Pages Function (/api/inspect)
 ├── netlify/functions/
 │   └── inspect.mjs          # Netlify Function fallback
-├── Dockerfile               # Non-root Docker image for free Hugging Face Spaces / Render hosting
+├── Dockerfile               # Non-root Docker image for free Render / Koyeb hosting
 ├── render.yaml              # Render free-tier Docker Blueprint
 ├── wrangler.jsonc           # Cloudflare Pages config
-├── SPACE_README.md          # Hugging Face Spaces Docker metadata template
 ├── .dockerignore
 ├── LICENSE                  # MIT License (Vaibhav Pareek)
 └── README.md
@@ -64,15 +63,19 @@ AteX_Grab_v0.0.1/
 
 ---
 
-## Free Full-Stack Deployment (Cloudflare Pages + Docker Backend)
+## Free Full-Stack Deployment (Cloudflare Pages + Render / Koyeb)
 
-### 1. Deploy the Backend (Free Docker — Hugging Face Spaces or Render)
-- **Hugging Face Spaces (no credit card, 16 GB RAM):**
-  1. Create a new Space at https://huggingface.co/new-space → SDK: **Docker** → **Blank**.
-  2. Upload `Dockerfile`, `.dockerignore`, `backend/`, `frontend/`, and rename `SPACE_README.md` to `README.md` inside the Space.
-  3. Copy your Space URL: `https://<username>-<space-name>.hf.space`.
-  *(If YouTube triggers a bot check on a shared cloud IP, add a Space Secret named `YTDLP_COOKIES_B64` with your base64-encoded Netscape `cookies.txt`.)*
-- **Or Render (free tier):** Push to GitHub and deploy a Blueprint from `render.yaml`.
+### 1. Deploy the Backend for Free (No Credit Card Required)
+Both **Render** and **Koyeb** build directly from `Dockerfile` on their free tiers (512 MB RAM; services sleep when idle and wake in ~30–60s):
+
+- **Render (Recommended — Blueprint ready):**
+  1. Push this repo to GitHub (`vaibhav1xx/atexgrab`).
+  2. Go to https://dashboard.render.com → **New → Blueprint** → select `vaibhav1xx/atexgrab`.
+  3. Render reads `render.yaml` and deploys `atexgrab-engine` automatically. Copy the HTTPS URL (`https://atexgrab-engine.onrender.com`).
+  *(If YouTube flags the shared cloud IP with a bot check, add an environment variable named `YTDLP_COOKIES_B64` with your base64-encoded Netscape `cookies.txt`.)*
+- **Koyeb (Alternative free Docker host):**
+  1. Go to https://app.koyeb.com → **Create Service → GitHub** → select `vaibhav1xx/atexgrab` → choose **Dockerfile** build → **Free** instance.
+  2. Copy your Koyeb HTTPS URL.
 
 ### 2. Wire the Backend URL & Deploy Frontend to Cloudflare Pages
 1. Set `DEFAULT_CLOUD_ENGINE = "https://<your-backend-url>"` in `frontend/app.js`.
