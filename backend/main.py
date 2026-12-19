@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import ipaddress
 import mimetypes
+import os
 import re
 import socket
 import sys
@@ -26,12 +28,33 @@ if str(BASE_DIR) not in sys.path:
 from backend.downloader import InvalidURLError, MediaDownloader  # noqa: E402
 
 FRONTEND_DIR = BASE_DIR / "frontend"
-DOWNLOADS_DIR = BASE_DIR / "downloads"
+DOWNLOADS_DIR = Path(os.environ.get("DOWNLOADS_DIR", str(BASE_DIR / "downloads")))
+downloader = MediaDownloader(downloads_dir=DOWNLOADS_DIR)
+
+
+async def _periodic_cleanup() -> None:
+    """Periodically clear expired temp media files so cloud disks stay clean."""
+    while True:
+        await asyncio.sleep(300)
+        await asyncio.to_thread(downloader.cleanup_expired_tasks, 1200)
+
+
+@contextlib.asynccontextmanager
+async def lifespan(_app: FastAPI):
+    cleanup_task = asyncio.create_task(_periodic_cleanup())
+    try:
+        yield
+    finally:
+        cleanup_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await cleanup_task
+
 
 app = FastAPI(
     title="AteXGrab",
     description="Universal Video & Audio Link Downloader powered by yt-dlp and FFmpeg",
-    version="1.2.0",
+    version="1.3.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -43,8 +66,6 @@ app.add_middleware(
     allow_private_network=True,
     expose_headers=["Content-Disposition"],
 )
-
-downloader = MediaDownloader(downloads_dir=DOWNLOADS_DIR)
 
 
 class InfoRequest(BaseModel):

@@ -4,6 +4,7 @@ services:
     runtime: docker
     plan: free
     dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
     envVars:
-      - key: PORT
-        value: 7860
+      - key: DOWNLOADS_DIR
+        value: /tmp/atexgrab_downloads

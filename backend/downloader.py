@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import base64
 import os
 import re
 import shutil
 import subprocess
+import tempfile
 import threading
 import time
 import uuid
@@ -106,6 +108,23 @@ def sanitize_url(raw_url: str) -> str:
     if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
         raise InvalidURLError("URL must start with http:// or https:// and include a valid domain.")
     return url
+
+
+def _resolve_cookies_file() -> Optional[str]:
+    """Optional yt-dlp cookies file from YTDLP_COOKIES_FILE or base64 YTDLP_COOKIES_B64 env var."""
+    file_path = os.environ.get("YTDLP_COOKIES_FILE", "").strip()
+    if file_path and Path(file_path).is_file():
+        return file_path
+
+    b64_data = os.environ.get("YTDLP_COOKIES_B64", "").strip()
+    if b64_data:
+        try:
+            target = Path(tempfile.gettempdir()) / "atexgrab_cookies.txt"
+            target.write_bytes(base64.b64decode(b64_data))
+            return str(target)
+        except Exception:
+            return None
+    return None
 
 
 def find_ffmpeg() -> dict[str, Any]:
@@ -263,6 +282,31 @@ class MediaDownloader:
         self._lock = threading.Lock()
         self._executor = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="atexgrab")
 
+    def cleanup_expired_tasks(self, max_age_seconds: int = 1200) -> int:
+        """Delete finished tasks and their temporary files older than max_age_seconds."""
+        cutoff = time.time() - max_age_seconds
+        removed_ids: list[str] = []
+        with self._lock:
+            for tid, task in list(self._tasks.items()):
+                if task.status in {"completed", "error", "cancelled"} and task.updated_at < cutoff:
+                    removed_ids.append(tid)
+                    del self._tasks[tid]
+
+        for tid in removed_ids:
+            task_dir = self.downloads_dir / tid
+            if task_dir.exists():
+                shutil.rmtree(task_dir, ignore_errors=True)
+
+        zip_dir = self.downloads_dir / "_zips"
+        if zip_dir.is_dir():
+            for zf in zip_dir.glob("*.zip"):
+                try:
+                    if zf.stat().st_mtime < cutoff:
+                        zf.unlink(missing_ok=True)
+                except OSError:
+                    pass
+        return len(removed_ids)
+
     def get_system_status(self) -> dict[str, Any]:
         """Return yt-dlp version and FFmpeg availability."""
         ffmpeg_info = find_ffmpeg()
@@ -285,6 +329,9 @@ class MediaDownloader:
             "extract_flat": True,
             "skip_download": True,
         }
+        cookies_file = _resolve_cookies_file()
+        if cookies_file:
+            ydl_opts["cookiefile"] = cookies_file
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 result = ydl.extract_info(f"ytsearch{safe_limit}:{query}", download=False)
@@ -330,6 +377,9 @@ class MediaDownloader:
             "skip_download": True,
             "playlistend": safe_limit,
         }
+        cookies_file = _resolve_cookies_file()
+        if cookies_file:
+            ydl_opts["cookiefile"] = cookies_file
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 info = ydl.extract_info(url, download=False)
@@ -386,6 +436,9 @@ class MediaDownloader:
         }
         if ffmpeg_info["location_dir"]:
             ydl_opts["ffmpeg_location"] = ffmpeg_info["location_dir"]
+        cookies_file = _resolve_cookies_file()
+        if cookies_file:
+            ydl_opts["cookiefile"] = cookies_file
 
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -977,6 +1030,9 @@ class MediaDownloader:
         }
         if ffmpeg_info["location_dir"]:
             opts["ffmpeg_location"] = ffmpeg_info["location_dir"]
+        cookies_file = _resolve_cookies_file()
+        if cookies_file:
+            opts["cookiefile"] = cookies_file
 
         # Standalone Subtitle Download Mode
         if task.mode == "subtitle":

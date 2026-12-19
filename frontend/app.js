@@ -15,7 +15,7 @@
     const saved = localStorage.getItem(STORAGE_ENGINE_KEY);
     if (saved) return saved.replace(/\/+$/, "");
     if (isLocalServer) return "";
-    return DEFAULT_CLOUD_ENGINE ? DEFAULT_CLOUD_ENGINE.replace(/\/+$/, "") : "http://127.0.0.1:8000";
+    return DEFAULT_CLOUD_ENGINE ? DEFAULT_CLOUD_ENGINE.replace(/\/+$/, "") : "";
   }
 
   const state = {
@@ -77,19 +77,22 @@
   }
 
   // =========================================================================
-  // Guide 2-Part Tabs & Copy Code Buttons (guide.html)
+  // Guide 3-Part Tabs & Copy Code Buttons (guide.html)
   // =========================================================================
   const guideTabBtns = document.querySelectorAll("[data-guide-tab]");
-  const guidePanelBrowser = document.getElementById("guidePanelBrowser");
-  const guidePanelLocal = document.getElementById("guidePanelLocal");
+  const guidePanels = {
+    browser: document.getElementById("guidePanelBrowser"),
+    local: document.getElementById("guidePanelLocal"),
+    host: document.getElementById("guidePanelHost"),
+  };
 
   function setActiveGuideTab(tabName) {
-    if (!guidePanelBrowser || !guidePanelLocal) return;
-    const isLocal = tabName === "local";
-    guidePanelBrowser.classList.toggle("hidden", isLocal);
-    guidePanelLocal.classList.toggle("hidden", !isLocal);
+    const valid = guidePanels[tabName] ? tabName : "browser";
+    Object.entries(guidePanels).forEach(([key, panel]) => {
+      if (panel) panel.classList.toggle("hidden", key !== valid);
+    });
     guideTabBtns.forEach((btn) => {
-      const active = btn.dataset.guideTab === (isLocal ? "local" : "browser");
+      const active = btn.dataset.guideTab === valid;
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-selected", active ? "true" : "false");
     });
@@ -111,9 +114,11 @@
         window.scrollTo({ top: 0, behavior: "smooth" });
       });
     });
-    setActiveGuideTab(window.location.hash === "#local" ? "local" : "browser");
+    const hashTab = window.location.hash.replace(/^#/, "");
+    setActiveGuideTab(hashTab || "browser");
     window.addEventListener("hashchange", () => {
-      setActiveGuideTab(window.location.hash === "#local" ? "local" : "browser");
+      const next = window.location.hash.replace(/^#/, "");
+      setActiveGuideTab(next || "browser");
     });
   }
 
@@ -138,7 +143,6 @@
   // Shared Navbar & Engine Modal Elements
   // =========================================================================
   const engineStatusBtn = document.getElementById("engineStatusBtn");
-  const ffmpegStatusPill = document.getElementById("ffmpegStatusPill");
   const ffmpegBanner = document.getElementById("ffmpegBanner");
 
   const engineModal = document.getElementById("engineModal");
@@ -274,38 +278,22 @@
   }
 
   async function checkSystemHealth() {
-    if (!engineStatusBtn) return;
+    // Only probe a backend when running locally OR when a cloud/custom backend URL is configured
+    if (!isLocalServer && !state.apiBase) {
+      state.engineOnline = false;
+      if (ffmpegBanner) ffmpegBanner.classList.add("hidden");
+      return;
+    }
     try {
       const health = await apiRequest(apiUrl("/api/health"));
       state.engineOnline = true;
-      engineStatusBtn.textContent = `Engine Ready (${health.yt_dlp_version})`;
-      engineStatusBtn.className = "status-pill status-ok";
-
       state.ffmpegAvailable = Boolean(health.ffmpeg && health.ffmpeg.available);
-      if (ffmpegStatusPill) {
-        ffmpegStatusPill.classList.remove("hidden");
-        if (state.ffmpegAvailable) {
-          ffmpegStatusPill.textContent = "FFmpeg Ready";
-          ffmpegStatusPill.className = "status-pill status-ok";
-          if (ffmpegBanner) ffmpegBanner.classList.add("hidden");
-        } else {
-          ffmpegStatusPill.textContent = "FFmpeg Missing";
-          ffmpegStatusPill.className = "status-pill status-warn";
-          if (ffmpegBanner) ffmpegBanner.classList.remove("hidden");
-        }
+      if (ffmpegBanner) {
+        ffmpegBanner.classList.toggle("hidden", state.ffmpegAvailable);
       }
     } catch {
       state.engineOnline = false;
-      if (ffmpegStatusPill) ffmpegStatusPill.classList.add("hidden");
       if (ffmpegBanner) ffmpegBanner.classList.add("hidden");
-
-      if (isLocalServer) {
-        engineStatusBtn.textContent = "Engine Offline";
-        engineStatusBtn.className = "status-pill status-warn";
-      } else {
-        engineStatusBtn.textContent = "Browser Mode";
-        engineStatusBtn.className = "status-pill status-ok";
-      }
     }
   }
 
@@ -346,7 +334,7 @@
       await checkSystemHealth();
       if (fetchForm) await restoreExistingTasks();
       showToast(
-        state.engineOnline ? "Connected to AteXGrab engine!" : "Using Browser Mode (backend unreachable)",
+        state.engineOnline ? "Connected to backend server" : "Server unreachable — using built-in preview mode",
         state.engineOnline ? "success" : "info"
       );
     });
@@ -390,7 +378,7 @@
           <div class="history-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div>
           <div class="history-sub">${escapeHtml(item.platform || "Web")} • ${escapeHtml(item.label || "Saved")}</div>
         </div>
-        <button type="button" class="ghost-btn small-btn" data-history-url="${escapeHtml(item.url)}">Load</button>
+        <button type="button" class="btn-inline" data-history-url="${escapeHtml(item.url)}">Load</button>
       `;
       historyGrid.appendChild(card);
     });
@@ -424,10 +412,10 @@
     const isBatch = state.inputMode === "batch";
     singleInputWrap.classList.toggle("hidden", isBatch);
     batchInput.classList.toggle("hidden", !isBatch);
-    fetchBtnLabel.textContent = isBatch ? "Load Batch" : "Fetch Media";
+    fetchBtnLabel.textContent = isBatch ? "Load" : "Fetch";
     inputModeHint.textContent = isBatch
-      ? "Paste a playlist URL or multiple links (one per line)"
-      : "Paste a link or enter keywords to search YouTube";
+      ? "Paste a playlist URL or multiple links, one per line"
+      : "Paste a link, or type keywords to search YouTube";
     inputModeBtns.forEach((b) => {
       const active = b.dataset.inputMode === state.inputMode;
       b.classList.toggle("active", active);
@@ -446,8 +434,8 @@
       fetchBtnLabel.textContent = isLoading
         ? "Loading..."
         : state.inputMode === "batch"
-        ? "Load Batch"
-        : "Fetch Media";
+        ? "Load"
+        : "Fetch";
     }
     if (fetchSpinner) fetchSpinner.classList.toggle("hidden", !isLoading);
   }
@@ -867,7 +855,7 @@
 
   async function searchQuery(query) {
     if (!state.engineOnline) {
-      showFetchError("Keyword search requires the Local / Cloud engine. In Browser Mode, paste a direct URL.");
+      showFetchError("Paste a full http(s):// link to fetch it, or configure a backend server in the footer for YouTube search.");
       return;
     }
     showFetchError("");
@@ -1111,13 +1099,13 @@
           <div class="task-actions">
             ${
               isComplete && resolvedFileUrl
-                ? `<a href="${escapeHtml(resolvedFileUrl)}" class="save-btn" download="${escapeHtml(task.filename || "")}">Save File</a>`
+                ? `<a href="${escapeHtml(resolvedFileUrl)}" class="btn-save" download="${escapeHtml(task.filename || "")}">Save</a>`
                 : ""
             }
             ${
               isActive
-                ? `<button type="button" class="danger-btn" data-action="cancel" data-id="${escapeHtml(task.task_id)}">Cancel</button>`
-                : `<button type="button" class="ghost-btn small-btn" data-action="remove" data-id="${escapeHtml(task.task_id)}">Remove</button>`
+                ? `<button type="button" class="btn-danger" data-action="cancel" data-id="${escapeHtml(task.task_id)}">Cancel</button>`
+                : `<button type="button" class="btn-inline" data-action="remove" data-id="${escapeHtml(task.task_id)}">Remove</button>`
             }
           </div>
         </div>
@@ -1166,7 +1154,7 @@
         showToast(err.message || "Could not export ZIP.", "error");
       } finally {
         exportZipBtn.disabled = false;
-        exportZipBtn.textContent = "Download Completed ZIP";
+        exportZipBtn.textContent = "Download ZIP";
       }
     });
   }
