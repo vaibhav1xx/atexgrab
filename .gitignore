@@ -11,8 +11,9 @@ env/
 downloads/*
 !downloads/.gitkeep
 
-# Netlify local link state
+# Local deploy state
 .netlify/
+.wrangler/
 
 # IDE & OS
 .vscode/
