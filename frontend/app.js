@@ -157,7 +157,9 @@
   const inputModeHint = document.getElementById("inputModeHint");
   const singleInputWrap = document.getElementById("singleInputWrap");
   const urlInput = document.getElementById("urlInput");
+  const batchWrap = document.getElementById("batchWrap");
   const batchInput = document.getElementById("batchInput");
+  const batchSubmitBtn = document.getElementById("batchSubmitBtn");
   const clearBtn = document.getElementById("clearBtn");
   const pasteBtn = document.getElementById("pasteBtn");
   const fetchBtn = document.getElementById("fetchBtn");
@@ -411,11 +413,11 @@
     state.inputMode = nextMode === "batch" ? "batch" : "single";
     const isBatch = state.inputMode === "batch";
     singleInputWrap.classList.toggle("hidden", isBatch);
-    batchInput.classList.toggle("hidden", !isBatch);
-    fetchBtnLabel.textContent = isBatch ? "Load" : "Fetch";
+    if (batchWrap) batchWrap.classList.toggle("hidden", !isBatch);
+    else batchInput.classList.toggle("hidden", !isBatch);
     inputModeHint.textContent = isBatch
       ? "Paste a playlist URL or multiple links, one per line"
-      : "Paste a link, or type keywords to search YouTube";
+      : "Works with direct links and YouTube search";
     inputModeBtns.forEach((b) => {
       const active = b.dataset.inputMode === state.inputMode;
       b.classList.toggle("active", active);
@@ -430,12 +432,12 @@
 
   function setFetchLoading(isLoading) {
     fetchBtn.disabled = isLoading;
+    if (batchSubmitBtn) {
+      batchSubmitBtn.disabled = isLoading;
+      batchSubmitBtn.textContent = isLoading ? "Loading..." : "Load links";
+    }
     if (fetchBtnLabel) {
-      fetchBtnLabel.textContent = isLoading
-        ? "Loading..."
-        : state.inputMode === "batch"
-        ? "Load"
-        : "Fetch";
+      fetchBtnLabel.textContent = isLoading ? "Loading..." : "Fetch";
     }
     if (fetchSpinner) fetchSpinner.classList.toggle("hidden", !isLoading);
   }
@@ -1217,7 +1219,7 @@
         event.preventDefault();
         browserEngineNote.classList.remove("hidden");
         browserEngineNote.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        showToast("Video muxing requires Local Setup or a Cloud Engine URL (Thumbnail download works right here!)", "info");
+        showToast("Connect a backend server for full video merging. Thumbnail download works now.", "info");
       }
     });
   }

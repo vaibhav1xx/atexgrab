@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="light dark" />
-  <title>AteXGrab (AteX Grab) — Free Video &amp; Audio Downloader</title>
+  <title>AteXGrab — Video &amp; Audio Downloader</title>
   <meta name="description" content="AteXGrab (AteX Grab) by Vaibhav Pareek — Free, ad-free video and audio downloader for YouTube, Instagram, TikTok, X, Facebook, Reddit, and direct media links." />
   <meta name="keywords" content="AteXGrab, AteX Grab, atexgrab, video downloader, audio downloader, youtube downloader, yt-dlp, mp4 mp3 downloader, Vaibhav Pareek" />
   <meta name="author" content="Vaibhav Pareek" />
@@ -12,7 +12,7 @@
   <link rel="canonical" href="https://atexgrab.netlify.app/" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="AteXGrab" />
-  <meta property="og:title" content="AteXGrab (AteX Grab) — Video &amp; Audio Downloader" />
+  <meta property="og:title" content="AteXGrab — Video &amp; Audio Downloader" />
   <meta property="og:description" content="Paste a link from YouTube, Instagram, TikTok, X, Facebook, or Reddit and download cleanly without ads." />
   <meta property="og:url" content="https://atexgrab.netlify.app/" />
   <meta property="og:image" content="https://atexgrab.netlify.app/og-preview.png" />
@@ -73,18 +73,24 @@
   <main class="container">
     <section class="hero">
       <h1 class="hero-title">Save video and audio from any link.</h1>
-      <p class="hero-desc">No ads, no sign-ups. Paste a link below to preview and download.</p>
+      <p class="hero-desc">Paste a URL to preview details and download cleanly — no ads, no sign-ups.</p>
     </section>
 
     <section class="input-section" aria-label="Media link input">
       <form id="fetchForm" class="url-form" novalidate>
         <label for="urlInput" class="sr-only">Video or audio URL</label>
-        <div class="input-box" id="singleInputWrap">
+        <div class="command-bar" id="singleInputWrap">
+          <span class="input-icon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
           <input
             type="text"
             id="urlInput"
             class="url-input"
-            placeholder="https://youtube.com/watch?v=... or search keywords"
+            placeholder="Paste a video or audio link..."
             autocomplete="off"
             spellcheck="false"
           />
@@ -94,18 +100,24 @@
             </svg>
           </button>
           <button type="button" id="pasteBtn" class="btn-inline">Paste</button>
+          <button type="submit" id="fetchBtn" class="btn-primary">
+            <span class="btn-label">Fetch</span>
+            <span class="spinner hidden" aria-hidden="true"></span>
+          </button>
         </div>
 
-        <textarea
-          id="batchInput"
-          class="batch-textarea hidden"
-          placeholder="Paste a playlist URL or multiple links, one per line (up to 25)..."
-        ></textarea>
-
-        <button type="submit" id="fetchBtn" class="btn-primary">
-          <span class="btn-label">Fetch</span>
-          <span class="spinner hidden" aria-hidden="true"></span>
-        </button>
+        <div class="batch-wrap hidden" id="batchWrap">
+          <textarea
+            id="batchInput"
+            class="batch-textarea"
+            placeholder="Paste a playlist URL or multiple links, one per line (up to 25)..."
+          ></textarea>
+          <div class="batch-footer">
+            <button type="submit" id="batchSubmitBtn" class="btn-primary" style="min-height: 38px; padding: 0 18px;">
+              Load links
+            </button>
+          </div>
+        </div>
       </form>
 
       <div class="input-meta-bar">
@@ -113,7 +125,7 @@
           <button type="button" class="text-tab active" data-input-mode="single" role="tab" aria-selected="true">Single link</button>
           <button type="button" class="text-tab" data-input-mode="batch" role="tab" aria-selected="false">Playlist or batch</button>
         </div>
-        <span id="inputModeHint">Paste a link, or type keywords to search YouTube</span>
+        <span id="inputModeHint">Works with direct links and YouTube search</span>
       </div>
 
       <div id="ffmpegBanner" class="notice notice-warn hidden" role="status">
@@ -122,7 +134,7 @@
 
       <div id="fetchError" class="notice notice-error hidden" role="alert"></div>
 
-      <p class="supported-line">YouTube &middot; Instagram &middot; TikTok &middot; X &middot; Facebook &middot; Reddit &middot; Vimeo &middot; SoundCloud &middot; Direct MP4/MP3</p>
+      <p class="sites-caption">YouTube &middot; Instagram &middot; TikTok &middot; X &middot; Facebook &middot; Reddit &middot; Vimeo &middot; SoundCloud</p>
     </section>
 
     <!-- Search Results -->
@@ -200,9 +212,17 @@
 
             <div class="actions-row">
               <button type="button" id="downloadBtn" class="btn-primary">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M12 4v12m0 0-4.5-4.5M12 16l4.5-4.5M5 20h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
                 <span id="downloadBtnLabel">Download Video</span>
               </button>
               <a id="downloadThumbBtn" href="#" class="btn-secondary hidden" download>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.8"/>
+                  <circle cx="8.5" cy="9.5" r="1.5" fill="currentColor"/>
+                  <path d="m21 15-4.5-4.5L7 20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
                 Download Thumbnail
               </a>
             </div>
@@ -266,7 +286,7 @@
             </details>
           </div>
 
-          <!-- Hosted Frontend Controls (when no yt-dlp backend URL is configured yet) -->
+          <!-- Lightweight Fallback Controls (when full muxing server isn't attached) -->
           <div id="browserFormatControls" class="hidden" style="display: flex; flex-direction: column; gap: 12px;">
             <div class="actions-row">
               <a id="browserDirectDownloadBtn" href="#" class="btn-primary" download>
@@ -280,7 +300,7 @@
               </a>
             </div>
             <div id="browserEngineNote" class="notice notice-info hidden">
-              This site uses split adaptive video/audio streams. To enable one-click downloads here for everyone, <a href="/guide.html#host">host the Docker backend</a> (free) or run it via the <a href="/guide.html#local">local guide</a>. Thumbnail saving works right away.
+              Full video merging for this site needs the AteXGrab backend server connected. Thumbnail download works right now.
             </div>
           </div>
         </div>
@@ -319,7 +339,7 @@
     </div>
   </footer>
 
-  <!-- Advanced Server URL Modal (kept out of normal users' way) -->
+  <!-- Advanced Server URL Modal -->
   <div id="engineModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="engineModalTitle">
     <div class="modal-card">
       <div class="modal-header">
@@ -327,10 +347,10 @@
         <button type="button" id="closeModalBtn" class="btn-icon" aria-label="Close">&times;</button>
       </div>
       <p class="panel-sub">
-        Optional. Point AteXGrab to a hosted Docker backend URL (Hugging Face Spaces / Render) or a local server like <code>http://127.0.0.1:8000</code>.
+        Connect to your hosted backend URL (e.g. Render / Hugging Face Spaces) or a local server like <code>http://127.0.0.1:8000</code>.
       </p>
       <label for="engineUrlInput" class="field-label">Server URL</label>
-      <input type="url" id="engineUrlInput" class="text-input" placeholder="https://your-space.hf.space" />
+      <input type="url" id="engineUrlInput" class="text-input" placeholder="https://your-server.example.com" />
       <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px;">
         <button type="button" id="resetEngineBtn" class="btn-inline">Reset</button>
         <button type="button" id="saveEngineBtn" class="btn-primary" style="min-height: 36px; padding: 0 16px;">Save</button>
